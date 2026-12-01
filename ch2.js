@@ -33,6 +33,8 @@ ATM.registerChapter({
 
   upgrades: [
     { id: 'mob_farm_unlock', icon: '💀', name: 'Dark-Room Mob Spawner', mod: 'Mob Grinding Utils', desc: 'Unlocks the interactive Dark-Room Mob Farm & Apothic Gateways in 🎛️ Systems!', cost: { cobble: 90, wood: 60, iron: 20, redstone: 16 }, req: { upgrades: ['create_unlock'] } },
+    { id: 'xp_hopper_tech', icon: '🧪', name: 'XP Absorption Hopper Tech', mod: 'Mob Grinding Utils', desc: 'Unlocks the XP Absorption Hopper in the Mob Farm (🎛️ Systems) to collect Liquid XP for Enchanting & Hephaestus Forge.', cost: { iron: 24, ender_pearl: 4, obsidian: 4 }, req: { upgrades: ['mob_farm_unlock'] } },
+    { id: 'apoth_enchant', icon: '📖', name: 'Apotheosis Enchanting Table', mod: 'Mob Grinding Utils', desc: 'Spends Liquid XP & Lapis to enchant your tools & machines (+25% all machine speed).', cost: { liquid_xp: 2500, lapis: 60, diamond: 8, obsidian: 12 }, req: { upgrades: ['xp_hopper_tech'] }, multipliers: { all_machines: 1.25 } },
     { id: 'create_brass', icon: '🎺', name: 'Blaze Burner & Brass Age', mod: 'Create', desc: 'Unlocks Windmills, Crushing Wheels, and Storage Controller Walls.', cost: { andesite_alloy: 35, blaze_rod: 6, gold: 20 }, req: { upgrades: ['mob_farm_unlock'] } },
     { id: 'flux_age_unlock', icon: '⚡', name: 'Chapter 3 Unlock: Dielectric Paste & FE Grid', mod: 'Powah', desc: 'Opens Chapter 3 (Powah FE Power, Ex Machinis Flux Automation, & Thermal Scaling).', cost: { brass: 25, redstone: 80, ender_pearl: 10, blaze_rod: 12 }, req: { upgrades: ['create_brass'] } }
   ],

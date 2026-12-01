@@ -1,9 +1,52 @@
 window.ATM_UI = (function () {
   let dirty = true, lastLiveUpdate = 0, pillNodes = {}, pillScopeSig = '';
   const tabScrollPositions = {};
-  let holdTimer = null, holdBtn = null, inspectTimer = null;
+  let holdTimer = null, holdBtn = null, activePopover = null;
+  const tabHistory = [];
 
   function markDirty() { dirty = true; }
+  function flashResourceGains(gainedObj) {
+    if (!gainedObj) return;
+    Object.keys(gainedObj).forEach(id => {
+      const node = pillNodes[id];
+      if (!node || !node.el) return;
+      node.el.classList.remove('gain-flash');
+      void node.el.offsetWidth;
+      node.el.classList.add('gain-flash');
+      clearTimeout(node.el._flashTimer);
+      node.el._flashTimer = setTimeout(() => node.el.classList.remove('gain-flash'), 240);
+    });
+  }
+
+  function spawnFloatGain(btn, gainedObj) {
+    if (!btn || !gainedObj) return;
+    const reg = ATM.getRegistry();
+    const parts = Object.entries(gainedObj).map(([id, amt]) => `+${ATM.fmt(amt)} ${reg.resources[id]?.icon || ''}`);
+    const text = parts.length ? parts.join(' ') : 'MAX';
+    const rect = btn.getBoundingClientRect();
+    const el = document.createElement('div');
+    el.className = 'float-gain';
+    el.textContent = text;
+    if (!parts.length) el.style.color = 'var(--gold)';
+    el.style.left = (rect.left + rect.width * (0.35 + Math.random() * 0.3)) + 'px';
+    el.style.top = (rect.top + 4) + 'px';
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 660);
+  }
+
+  function spawnFloatText(btn, text, color = 'var(--green)') {
+    if (!btn) return;
+    const rect = btn.getBoundingClientRect();
+    const el = document.createElement('div');
+    el.className = 'float-gain';
+    el.textContent = text;
+    el.style.color = color;
+    el.style.left = (rect.left + rect.width * (0.35 + Math.random() * 0.3)) + 'px';
+    el.style.top = (rect.top + 4) + 'px';
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 660);
+  }
+
   function showToast(msg) {
     const t = document.getElementById('toast');
     t.textContent = msg; t.classList.remove('hidden');
@@ -16,7 +59,9 @@ window.ATM_UI = (function () {
   }
   function closeModal() { document.getElementById('modal-overlay').classList.add('hidden'); }
 
-  function showResourcePopover(resId, anchorRect, neededAmt = null) {
+  function renderPopoverContent() {
+    if (!activePopover) return;
+    const { resId, anchorRect, neededAmt } = activePopover;
     const r = ATM.getRegistry().resources[resId]; if (!r) return;
     const stock = ATM.res(resId), cap = ATM.getCap(resId), rate = ATM.getRates()[resId] || 0;
     let etaLine = 'Steady (0/s)';
@@ -28,12 +73,23 @@ window.ATM_UI = (function () {
       extra = `<div class="popover-line">Need: <strong>${ATM.fmt(def)} more</strong> (ETA: ${rate > 0.001 ? ATM.fmtETA(def / rate) : '∞'})</div>`;
     }
     const pop = document.getElementById('popover');
-    pop.innerHTML = `<div class="popover-title">${r.icon} ${r.name} <span class="mod-tag">${r.mod}</span></div><div class="popover-line">Stock: <strong>${ATM.fmt(stock)} / ${ATM.fmt(cap)}</strong></div><div class="popover-line">Net Rate: <strong>${rate >= 0 ? '+' : ''}${ATM.fmt(rate)}/s</strong></div><div class="popover-line">${etaLine}</div>${extra}`;
+    pop.innerHTML = `<div class="popover-head"><div class="popover-title" style="margin:0;">${r.icon} ${r.name} <span class="mod-tag">${r.mod}</span></div><button class="popover-close" id="btn-close-pop">✕</button></div><div class="popover-line">Stock: <strong>${ATM.fmt(stock)} / ${ATM.fmt(cap)}</strong></div><div class="popover-line">Net Rate: <strong>${rate >= 0 ? '+' : ''}${ATM.fmt(rate)}/s</strong></div><div class="popover-line">${etaLine}</div>${extra}`;
     pop.classList.remove('hidden');
-    pop.style.top = Math.min(window.innerHeight - 140, Math.max(8, anchorRect.bottom + 6)) + 'px';
-    pop.style.left = Math.min(window.innerWidth - 270, Math.max(8, anchorRect.left)) + 'px';
+    pop.style.top = Math.min(window.innerHeight - 150, Math.max(8, anchorRect.bottom + 6)) + 'px';
+    pop.style.left = Math.min(window.innerWidth - 275, Math.max(8, anchorRect.left)) + 'px';
   }
-  function hidePopover() { document.getElementById('popover').classList.add('hidden'); }
+  function showResourcePopover(resId, anchorRect, neededAmt = null) {
+    if (activePopover && activePopover.resId === resId && activePopover.neededAmt === neededAmt) {
+      hidePopover();
+      return;
+    }
+    activePopover = { resId, anchorRect, neededAmt };
+    renderPopoverContent();
+  }
+  function hidePopover() {
+    activePopover = null;
+    document.getElementById('popover').classList.add('hidden');
+  }
 
   function renderResourceStrip() {
     const st = ATM.getState(), reg = ATM.getRegistry(), strip = document.getElementById('resource-strip');
@@ -137,7 +193,7 @@ window.ATM_UI = (function () {
 
     return `
       <div class="card" id="machine-card-${m.id}">
-        <div class="card-header"><span class="card-title">${m.icon} ${m.name}</span><div class="card-badges"><span class="mod-tag">${m.mod}</span>${statusBadge}<span class="pill-tag">x${owned}</span></div></div>
+        <div class="card-header"><span class="card-title">${m.icon} ${m.name}</span><div class="card-badges"><span class="mod-tag">${m.mod}</span>${statusBadge}<span class="pill-tag" data-owned-machine="${m.id}">x${owned}</span></div></div>
         <div class="card-desc">${m.desc}</div>
         ${ioParts.length ? `<div class="card-io">${ioParts.join(' • ')}</div>` : ''}
         <div class="card-costs" data-cost-machine="${m.id}">${formatCostsHTML(cost)}</div>
@@ -193,8 +249,8 @@ window.ATM_UI = (function () {
       ];
       act1.push(renderAccordion('sys_mobfarm', `💀 Mob Grinding Utils [${ATM.fmt(mfs.spawnRate)}/s • ${ATM.fmt(mfs.dps)} DPS]`, `
         <div class="card-desc">Kills: <strong>${ATM.fmt(mf.kills)}</strong> • Loot: <strong>${mfs.lootMult.toFixed(2)}x</strong></div>
-        ${upgs.map(u => { const cost = ATM.getMobFarmUpgradeCost(u.key); return `<div class="card"><div class="card-header"><span style="font-weight:700;font-size:0.8rem;">${u.name} (Lv ${u.lv})</span><span class="hint-text">${u.desc}</span></div><div class="card-costs">${formatCostsHTML(cost)}</div><button class="action-btn secondary" data-mf-upg="${u.key}" ${ATM.hasCost(cost) ? '' : 'disabled'}>Upgrade</button></div>`; }).join('')}
-        ${!mf.hopper ? `<button class="action-btn claim" data-mf-upg="hopper" ${ATM.hasCost(ATM.getMobFarmUpgradeCost('hopper')) ? '' : 'disabled'}>Install XP Absorption Hopper</button>` : `<span class="pill-tag ok">✅ XP Hopper Active</span>`}
+        ${upgs.map(u => { const cost = ATM.getMobFarmUpgradeCost(u.key); return `<div class="card"><div class="card-header"><span style="font-weight:700;font-size:0.8rem;">${u.name} (Lv ${u.lv})</span><span class="hint-text">${u.desc}</span></div><div class="card-costs">${formatCostsHTML(cost)}</div><button class="action-btn" data-mf-upg="${u.key}" ${ATM.hasCost(cost) ? '' : 'disabled'}>Upgrade</button></div>`; }).join('')}
+        ${!mf.hopper ? (st.upgrades.xp_hopper_tech ? `<button class="action-btn claim" data-mf-upg="hopper" ${ATM.hasCost(ATM.getMobFarmUpgradeCost('hopper')) ? '' : 'disabled'}>Install XP Absorption Hopper</button>` : `<div class="hint-text">Unlock <strong>XP Absorption Hopper Tech</strong> in ✨ Tech to collect Liquid XP!</div>`) : `<span class="pill-tag ok">✅ XP Hopper Active (Liquid XP)</span>`}
       `));
       const gwState = st.systems.gateway;
       let gwBody = gwState.activeId
@@ -301,6 +357,78 @@ window.ATM_UI = (function () {
     return toolbar + (combined.length ? combined.join('') : `<div class="card"><div class="card-desc">No interactive systems unlocked in this Act yet. Progress in ✨ Tech!</div></div>`);
   }
 
+
+  function renderChapterBar(filterProp, items) {
+    const st = ATM.getState(), reg = ATM.getRegistry();
+    const cur = st.ui[filterProp] || 'ALL';
+    const chIds = Array.from(new Set(items.map(x => x.chapter)));
+    if (chIds.length <= 1) return '';
+    return `<div class="ch-bar">
+      <button class="ch-pill ${cur === 'ALL' ? 'active' : ''}" data-ch-filter="${filterProp}" data-ch-val="ALL">All Ch</button>
+      ${chIds.map(cid => {
+        const ch = reg.chapters.find(c => c.id === cid);
+        return `<button class="ch-pill ${cur === cid ? 'active' : ''}" data-ch-filter="${filterProp}" data-ch-val="${cid}">${cid.toUpperCase()}${ch ? ': ' + ch.name.split(' ')[0] : ''}</button>`;
+      }).join('')}
+    </div>`;
+  }
+
+  function renderAutoListHTML() {
+    const st = ATM.getState(), reg = ATM.getRegistry();
+    const q = (st.ui.autoSearch || '').toLowerCase().trim();
+    const chFilter = st.ui.autoChapterFilter || 'ALL';
+    const allUnlocked = reg.machines.filter(ATM.isUnlocked);
+    const filtered = allUnlocked.filter(m => {
+      if (chFilter !== 'ALL' && m.chapter !== chFilter) return false;
+      if (st.ui.autoModFilter !== 'ALL' && m.mod !== st.ui.autoModFilter) return false;
+      if (!q) return true;
+      if (m.name.toLowerCase().includes(q) || m.mod.toLowerCase().includes(q)) return true;
+      const p = m.produces && Object.keys(m.produces).some(id => (reg.resources[id]?.name || id).toLowerCase().includes(q));
+      const c = m.consumes && Object.keys(m.consumes).some(id => (reg.resources[id]?.name || id).toLowerCase().includes(q));
+      return p || c;
+    });
+    if (!filtered.length) return `<div class="card"><div class="card-desc">No matching automations unlocked yet.</div></div>`;
+    if (chFilter !== 'ALL') {
+      return filtered.map(renderMachineCard).join('');
+    }
+    if (st.ui.autoView === 'chapter') {
+      const byCh = {}; filtered.forEach(m => { const ch = reg.chapters.find(c => c.id === m.chapter); const lbl = ch ? `${ch.id.toUpperCase()}: ${ch.name}` : m.chapter; (byCh[lbl] = byCh[lbl] || []).push(m); });
+      return Object.entries(byCh).map(([lbl, list]) => renderAccordion('ch_' + lbl, `${lbl} (${list.length})`, list.map(renderMachineCard).join(''))).join('');
+    }
+    if (st.ui.autoView === 'mod') {
+      const byMod = {}; filtered.forEach(m => { (byMod[m.mod] = byMod[m.mod] || []).push(m); });
+      return Object.entries(byMod).map(([lbl, list]) => renderAccordion('mod_' + lbl, `🧩 ${lbl} (${list.length})`, list.map(renderMachineCard).join(''))).join('');
+    }
+    const byFunc = {}; filtered.forEach(m => {
+      let fn = '📦 Storage & Utility';
+      if (m.feGen) fn = '⚡ Power Generation (FE/s)'; else if (m.suGen) fn = '⚙️ Kinetic Stress (SU)';
+      else if (m.produces) { const fid = Object.keys(m.produces)[0], r = reg.resources[fid]; fn = r ? `${r.icon} ${r.name} Producers` : fid; }
+      (byFunc[fn] = byFunc[fn] || []).push(m);
+    });
+    return Object.entries(byFunc).map(([lbl, list]) => renderAccordion('fn_' + lbl, `${lbl} (${list.length})`, list.map(renderMachineCard).join(''))).join('');
+  }
+
+  function renderFlowListHTML() {
+    const st = ATM.getState(), reg = ATM.getRegistry(), tel = ATM.getTelemetry(), rates = ATM.getRates();
+    const q = (st.ui.flowSearch || '').toLowerCase().trim();
+    const cards = Object.values(reg.resources).filter(r => {
+      if (!st.discovered[r.id]) return false;
+      if (!q) return true;
+      return r.name.toLowerCase().includes(q) || r.mod.toLowerCase().includes(q) || r.id.toLowerCase().includes(q);
+    }).map(r => {
+      const rows = [];
+      reg.machines.forEach(m => {
+        const owned = st.machines[m.id] || 0; if (owned <= 0) return;
+        const t = tel[m.id] || { prod: {}, cons: {} };
+        if (m.produces && m.produces[r.id]) rows.push(`<div class="flow-row" data-jump-machine="${m.id}"><span>${m.icon} ${m.name} (x${owned}) ${st.paused[m.id] ? '⏸️' : ''}</span><span class="flow-pos">+${ATM.fmt(t.prod[r.id] || 0)}/s ↗</span></div>`);
+        if (m.consumes && m.consumes[r.id]) rows.push(`<div class="flow-row" data-jump-machine="${m.id}"><span>${m.icon} ${m.name} (x${owned}) ${st.paused[m.id] ? '⏸️' : ''}</span><span class="flow-neg">-${ATM.fmt(t.cons[r.id] || 0)}/s ↗</span></div>`);
+      });
+      if (!rows.length) return '';
+      const net = rates[r.id] || 0;
+      return renderAccordion('flow_' + r.id, `${r.icon} ${r.name} — ${ATM.fmt(ATM.res(r.id))}/${ATM.fmt(ATM.getCap(r.id))} (${net >= 0 ? '+' : ''}${ATM.fmt(net)}/s)`, rows.join(''));
+    }).filter(Boolean);
+    return cards.length ? cards.join('') : `<div class="card"><div class="card-desc">No matching active resource flows. Build machines in ⚙️ Auto!</div></div>`;
+  }
+
   function renderMain() {
     const st = ATM.getState(), reg = ATM.getRegistry(), main = document.getElementById('main-content');
     document.getElementById('dev-bar').classList.toggle('hidden', !st.ui.showDevBar);
@@ -308,55 +436,22 @@ window.ATM_UI = (function () {
     const tab = st.ui.activeTab;
 
     if (tab === 'actions') {
-      main.innerHTML = reg.actions.filter(ATM.isUnlocked).map(a => `<div class="card"><div class="card-header"><span class="card-title">${a.icon} ${a.name}</span><span class="mod-tag">${a.mod}</span></div><div class="card-desc">${a.desc}</div><div class="card-costs" data-cost-action="${a.id}">${formatCostsHTML(a.cost)}</div><button class="action-btn" data-action="${a.id}" ${ATM.hasCost(a.cost) ? '' : 'disabled'}>${a.btnText || 'Perform'}</button></div>`).join('');
+      const unlockedA = reg.actions.filter(ATM.isUnlocked);
+      const chBar = renderChapterBar('workChapterFilter', unlockedA);
+      const wf = st.ui.workChapterFilter || 'ALL';
+      const shownA = wf === 'ALL' ? unlockedA : unlockedA.filter(a => a.chapter === wf);
+      main.innerHTML = chBar + shownA.map(a => `<div class="card"><div class="card-header"><span class="card-title">${a.icon} ${a.name}</span><span class="mod-tag">${a.mod}</span></div><div class="card-desc">${a.desc}</div><div class="card-costs" data-cost-action="${a.id}">${formatCostsHTML(a.cost)}</div><button class="action-btn" data-action="${a.id}" ${ATM.hasCost(a.cost) ? '' : 'disabled'}>${a.btnText || 'Perform'}</button></div>`).join('');
     } else if (tab === 'machines') {
-      const q = (st.ui.autoSearch || '').toLowerCase().trim();
       const allUnlocked = reg.machines.filter(ATM.isUnlocked);
       const mods = ['ALL', ...Array.from(new Set(allUnlocked.map(m => m.mod)))];
-      const filtered = allUnlocked.filter(m => {
-        if (st.ui.autoModFilter !== 'ALL' && m.mod !== st.ui.autoModFilter) return false;
-        if (!q) return true;
-        if (m.name.toLowerCase().includes(q) || m.mod.toLowerCase().includes(q)) return true;
-        const p = m.produces && Object.keys(m.produces).some(id => (reg.resources[id]?.name || id).toLowerCase().includes(q));
-        const c = m.consumes && Object.keys(m.consumes).some(id => (reg.resources[id]?.name || id).toLowerCase().includes(q));
-        return p || c;
-      });
+      const chBar = renderChapterBar('autoChapterFilter', allUnlocked);
       const toolbar = `<div class="toolbar"><input id="auto-search-input" class="search-input" type="text" placeholder="Search machine, mod, input/output..." value="${st.ui.autoSearch || ''}" /><select id="auto-mod-select" class="select-input">${mods.map(md => `<option value="${md}" ${st.ui.autoModFilter === md ? 'selected' : ''}>Mod: ${md}</option>`).join('')}</select><div class="seg-group"><button class="seg-btn ${st.ui.autoView === 'chapter' ? 'active' : ''}" data-auto-view="chapter">By Ch</button><button class="seg-btn ${st.ui.autoView === 'mod' ? 'active' : ''}" data-auto-view="mod">By Mod</button><button class="seg-btn ${st.ui.autoView === 'function' ? 'active' : ''}" data-auto-view="function">By Func</button></div><div class="seg-group"><button class="seg-btn ${st.ui.buyMode === 1 ? 'active' : ''}" data-buy-mode="1">1x</button><button class="seg-btn ${st.ui.buyMode === 5 ? 'active' : ''}" data-buy-mode="5">5x</button><button class="seg-btn ${st.ui.buyMode === 'max' ? 'active' : ''}" data-buy-mode="max">Max</button></div></div>`;
-      let groupsHtml = '';
-      if (!filtered.length) groupsHtml = `<div class="card"><div class="card-desc">No matching automations unlocked yet.</div></div>`;
-      else if (st.ui.autoView === 'chapter') {
-        const byCh = {}; filtered.forEach(m => { const ch = reg.chapters.find(c => c.id === m.chapter); const lbl = ch ? `${ch.id.toUpperCase()}: ${ch.name}` : m.chapter; (byCh[lbl] = byCh[lbl] || []).push(m); });
-        groupsHtml = Object.entries(byCh).map(([lbl, list]) => renderAccordion('ch_' + lbl, `${lbl} (${list.length})`, list.map(renderMachineCard).join(''))).join('');
-      } else if (st.ui.autoView === 'mod') {
-        const byMod = {}; filtered.forEach(m => { (byMod[m.mod] = byMod[m.mod] || []).push(m); });
-        groupsHtml = Object.entries(byMod).map(([lbl, list]) => renderAccordion('mod_' + lbl, `🧩 ${lbl} (${list.length})`, list.map(renderMachineCard).join(''))).join('');
-      } else {
-        const byFunc = {}; filtered.forEach(m => {
-          let fn = '📦 Storage & Utility';
-          if (m.feGen) fn = '⚡ Power Generation (FE/s)'; else if (m.suGen) fn = '⚙️ Kinetic Stress (SU)';
-          else if (m.produces) { const fid = Object.keys(m.produces)[0], r = reg.resources[fid]; fn = r ? `${r.icon} ${r.name} Producers` : fid; }
-          (byFunc[fn] = byFunc[fn] || []).push(m);
-        });
-        groupsHtml = Object.entries(byFunc).map(([lbl, list]) => renderAccordion('fn_' + lbl, `${lbl} (${list.length})`, list.map(renderMachineCard).join(''))).join('');
-      }
-      main.innerHTML = toolbar + groupsHtml;
+      main.innerHTML = chBar + toolbar + `<div id="auto-list" style="display:flex;flex-direction:column;gap:10px;">${renderAutoListHTML()}</div>`;
     } else if (tab === 'systems') {
       main.innerHTML = renderSystemsTab();
     } else if (tab === 'flow') {
-      const tel = ATM.getTelemetry(), rates = ATM.getRates();
-      const cards = Object.values(reg.resources).filter(r => st.discovered[r.id]).map(r => {
-        const rows = [];
-        reg.machines.forEach(m => {
-          const owned = st.machines[m.id] || 0; if (owned <= 0) return;
-          const t = tel[m.id] || { prod: {}, cons: {} };
-          if (m.produces && m.produces[r.id]) rows.push(`<div class="flow-row" data-jump-machine="${m.id}"><span>${m.icon} ${m.name} (x${owned}) ${st.paused[m.id] ? '⏸️' : ''}</span><span class="flow-pos">+${ATM.fmt(t.prod[r.id] || 0)}/s ↗</span></div>`);
-          if (m.consumes && m.consumes[r.id]) rows.push(`<div class="flow-row" data-jump-machine="${m.id}"><span>${m.icon} ${m.name} (x${owned}) ${st.paused[m.id] ? '⏸️' : ''}</span><span class="flow-neg">-${ATM.fmt(t.cons[r.id] || 0)}/s ↗</span></div>`);
-        });
-        if (!rows.length) return '';
-        const net = rates[r.id] || 0;
-        return renderAccordion('flow_' + r.id, `${r.icon} ${r.name} — ${ATM.fmt(ATM.res(r.id))}/${ATM.fmt(ATM.getCap(r.id))} (${net >= 0 ? '+' : ''}${ATM.fmt(net)}/s)`, rows.join(''));
-      }).filter(Boolean);
-      main.innerHTML = cards.length ? `<div class="card-desc" style="padding:0 4px;">Tap any machine row to jump straight to it in ⚙️ Auto.</div>` + cards.join('') : `<div class="card"><div class="card-desc">Build machines in ⚙️ Auto to inspect flows.</div></div>`;
+      const toolbar = `<div class="toolbar"><input id="flow-search-input" class="search-input" type="text" placeholder="Search resource or mod..." value="${st.ui.flowSearch || ''}" /></div><div class="card-desc" style="padding:0 4px;">Tap any machine row to jump straight to it in ⚙️ Auto.</div>`;
+      main.innerHTML = toolbar + `<div id="flow-list" style="display:flex;flex-direction:column;gap:10px;">${renderFlowListHTML()}</div>`;
     } else if (tab === 'upgrades') {
       const allAvail = reg.upgrades.filter(u => ATM.isUnlocked(u) && !st.upgrades[u.id]);
       const mods = ['ALL', ...Array.from(new Set(allAvail.map(u => u.mod)))];
@@ -395,6 +490,7 @@ window.ATM_UI = (function () {
 
   function updateLiveValues() {
     renderResourceStrip();
+    if (activePopover) renderPopoverContent();
     const st = ATM.getState(), reg = ATM.getRegistry(), tab = st.ui.activeTab;
     if (tab === 'actions') {
       reg.actions.filter(ATM.isUnlocked).forEach(a => {
@@ -405,6 +501,8 @@ window.ATM_UI = (function () {
       reg.machines.filter(ATM.isUnlocked).forEach(m => {
         const mode = st.ui.buyMode, qty = mode === 'max' ? Math.max(1, ATM.getMaxAffordable(m)) : mode, cost = ATM.getBulkMachineCost(m, qty);
         const btn = document.querySelector(`[data-buy-machine="${m.id}"]`), costEl = document.querySelector(`[data-cost-machine="${m.id}"]`);
+        const ownEl = document.querySelector(`[data-owned-machine="${m.id}"]`);
+        if (ownEl) ownEl.textContent = `x${st.machines[m.id] || 0}`;
         if (btn) { btn.disabled = !ATM.hasCost(cost); btn.textContent = `Build +${qty}`; }
         if (costEl) costEl.innerHTML = formatCostsHTML(cost);
       });
@@ -423,16 +521,24 @@ window.ATM_UI = (function () {
     }
   }
 
-  function switchTab(newTab) {
+  function switchTab(newTab, pushHist = true) {
     const st = ATM.getState(), scroller = document.getElementById('main-scroll');
-    tabScrollPositions[st.ui.activeTab] = scroller.scrollTop;
+    const prev = st.ui.activeTab;
+    if (prev !== newTab && pushHist) {
+      tabHistory.push(prev);
+      if (tabHistory.length > 25) tabHistory.shift();
+      try { history.pushState({ tab: newTab }, ''); } catch (_) {}
+    }
+    tabScrollPositions[prev] = scroller.scrollTop;
     st.ui.activeTab = newTab;
+    const backBtn = document.getElementById('btn-tab-back');
+    if (backBtn) backBtn.classList.toggle('hidden', tabHistory.length === 0);
     document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === newTab));
     renderMain(); scroller.scrollTop = tabScrollPositions[newTab] || 0;
   }
 
   function jumpToMachine(machineId) {
-    const st = ATM.getState(); st.ui.autoSearch = ''; st.ui.autoModFilter = 'ALL';
+    const st = ATM.getState(); st.ui.autoSearch = ''; st.ui.autoModFilter = 'ALL'; st.ui.autoChapterFilter = 'ALL';
     Object.keys(st.ui.collapsed).forEach(k => { if (k.startsWith('ch_') || k.startsWith('mod_') || k.startsWith('fn_')) st.ui.collapsed[k] = false; });
     switchTab('machines');
     setTimeout(() => {
@@ -448,7 +554,6 @@ window.ATM_UI = (function () {
       const t = e.target;
       if (t.closest('[data-tab]')) { switchTab(t.closest('[data-tab]').dataset.tab); return; }
       if (t.closest('[data-warp]')) { ATM.timeWarp(Number(t.closest('[data-warp]').dataset.warp)); return; }
-      if (t.closest('[data-buy-machine]')) { ATM.buyMachine(t.closest('[data-buy-machine]').dataset.buyMachine); return; }
       if (t.closest('[data-pause-machine]')) { ATM.togglePause(t.closest('[data-pause-machine]').dataset.pauseMachine); return; }
       if (t.closest('[data-open-salvage]')) { openSalvageModal(t.closest('[data-open-salvage]').dataset.openSalvage); return; }
       if (t.closest('[data-do-salvage]')) { const el = t.closest('[data-do-salvage]'); ATM.salvageMachine(el.dataset.doSalvage, Number(el.dataset.salvageQty)); closeModal(); return; }
@@ -473,7 +578,12 @@ window.ATM_UI = (function () {
       if (t.closest('[data-craft-star-comp]')) { ATM.craftStarComponent(t.closest('[data-craft-star-comp]').dataset.craftStarComp); return; }
       if (t.closest('[data-ae2-queue]')) { ATM.addAe2Queue(t.closest('[data-ae2-queue]').dataset.ae2Queue, 1); return; }
       if (t.closest('[data-time-boost]')) { ATM.applyTimeBoost(t.closest('[data-time-boost]').dataset.timeBoost); return; }
-      if (t.closest('[data-cost-res]')) { const el = t.closest('[data-cost-res]'); showResourcePopover(el.dataset.costRes, el.getBoundingClientRect(), Number(el.dataset.costAmt)); setTimeout(hidePopover, 2600); return; }
+      if (t.id === 'btn-close-pop') { hidePopover(); return; }
+      if (t.id === 'btn-tab-back') { if (tabHistory.length) switchTab(tabHistory.pop(), false); return; }
+      if (t.closest('[data-ch-filter]')) { const el = t.closest('[data-ch-filter]'); ATM.getState().ui[el.dataset.chFilter] = el.dataset.chVal; markDirty(); return; }
+      if (t.closest('[data-res-pill]')) { const el = t.closest('[data-res-pill]'); showResourcePopover(el.dataset.resPill, el.getBoundingClientRect(), null); return; }
+      if (t.closest('[data-cost-res]')) { const el = t.closest('[data-cost-res]'); showResourcePopover(el.dataset.costRes, el.getBoundingClientRect(), Number(el.dataset.costAmt)); return; }
+      if (activePopover && !t.closest('.popover')) { hidePopover(); }
 
       if (t.id === 'btn-raid-repeat') { ATM.toggleRaidRepeat(); return; }
       if (t.id === 'btn-forge-star') { ATM.forgeAtmStar(); return; }
@@ -502,21 +612,66 @@ window.ATM_UI = (function () {
     });
     document.addEventListener('input', (e) => {
       if (e.target.id === 'auto-search-input') {
-        ATM.getState().ui.autoSearch = e.target.value; const pos = e.target.selectionStart; renderMain();
-        const inp = document.getElementById('auto-search-input'); if (inp) { inp.focus(); inp.setSelectionRange(pos, pos); }
+        ATM.getState().ui.autoSearch = e.target.value;
+        const listEl = document.getElementById('auto-list');
+        if (listEl) listEl.innerHTML = renderAutoListHTML();
+      } else if (e.target.id === 'flow-search-input') {
+        ATM.getState().ui.flowSearch = e.target.value;
+        const listEl = document.getElementById('flow-list');
+        if (listEl) listEl.innerHTML = renderFlowListHTML();
       }
+    });
+    window.addEventListener('popstate', () => {
+      if (tabHistory.length) switchTab(tabHistory.pop(), false);
+    });
+    document.addEventListener('contextmenu', (e) => {
+      if (e.target.closest('[data-action]') || e.target.closest('[data-buy-machine]') || e.target.closest('[data-res-pill]')) e.preventDefault();
     });
     document.addEventListener('pointerdown', (e) => {
       const actBtn = e.target.closest('[data-action]');
       if (actBtn && !actBtn.disabled) {
-        const id = actBtn.dataset.action; ATM.doAction(id); stopHold(); holdBtn = actBtn; holdBtn.classList.add('holding');
-        holdTimer = setInterval(() => { if (!ATM.doAction(id)) stopHold(); }, 280); return;
+        const id = actBtn.dataset.action;
+        const trigger = () => {
+          const gained = ATM.doAction(id);
+          if (!gained) return false;
+          actBtn.classList.remove('tapped'); void actBtn.offsetWidth; actBtn.classList.add('tapped');
+          setTimeout(() => actBtn.classList.remove('tapped'), 110);
+          spawnFloatGain(actBtn, gained);
+          if (navigator.vibrate) try { navigator.vibrate(8); } catch (_) {}
+          return true;
+        };
+        trigger();
+        stopHold();
+        holdBtn = actBtn;
+        holdBtn.classList.add('holding');
+        holdTimer = setInterval(() => { if (!trigger()) stopHold(); }, 260);
+        return;
       }
-      const pill = e.target.closest('[data-res-pill]');
-      if (pill) { clearTimeout(inspectTimer); const rect = pill.getBoundingClientRect(); const rid = pill.dataset.resPill; inspectTimer = setTimeout(() => showResourcePopover(rid, rect), 220); }
+      const buyBtn = e.target.closest('[data-buy-machine]');
+      if (buyBtn && !buyBtn.disabled) {
+        const id = buyBtn.dataset.buyMachine;
+        const m = ATM.getRegistry().machines.find(x => x.id === id);
+        const triggerBuy = () => {
+          const qty = ATM.buyMachine(id);
+          if (!qty) return false;
+          const liveBtn = document.querySelector(`[data-buy-machine="${id}"]`) || buyBtn;
+          liveBtn.classList.add('holding');
+          holdBtn = liveBtn;
+          liveBtn.classList.remove('tapped'); void liveBtn.offsetWidth; liveBtn.classList.add('tapped');
+          setTimeout(() => liveBtn.classList.remove('tapped'), 110);
+          spawnFloatText(liveBtn, `+${qty} ${m ? m.icon : '⚙️'}`);
+          if (navigator.vibrate) try { navigator.vibrate(8); } catch (_) {}
+          return true;
+        };
+        stopHold();
+        if (triggerBuy()) {
+          holdTimer = setInterval(() => { if (!triggerBuy()) stopHold(); }, 220);
+        }
+        return;
+      }
     });
-    ['pointerup', 'pointercancel', 'blur'].forEach(ev => window.addEventListener(ev, () => { stopHold(); clearTimeout(inspectTimer); hidePopover(); }));
-    document.getElementById('main-scroll').addEventListener('scroll', () => { stopHold(); hidePopover(); }, { passive: true });
+    ['pointerup', 'pointercancel', 'blur'].forEach(ev => window.addEventListener(ev, () => { stopHold(); }));
+    document.getElementById('main-scroll').addEventListener('scroll', () => { stopHold(); }, { passive: true });
     renderMain(); renderResourceStrip();
   }
 
@@ -525,5 +680,5 @@ window.ATM_UI = (function () {
     else if (now - lastLiveUpdate > 200) { updateLiveValues(); lastLiveUpdate = now; }
   }
 
-  return { init, tick, markDirty, updateLiveValues, showToast, openModal, closeModal };
+  return { init, tick, markDirty, updateLiveValues, flashResourceGains, showToast, openModal, closeModal };
 })();

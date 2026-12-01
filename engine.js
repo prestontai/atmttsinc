@@ -71,7 +71,7 @@ window.ATM = (function () {
       ui: {
         activeTab: 'actions', resScope: 'KEY', autoView: 'chapter',
         autoModFilter: 'ALL', techModFilter: 'ALL', sysActFilter: 'ALL',
-        hideClaimedQuests: false, autoSearch: '', buyMode: 1, collapsed: {}, showDevBar: true
+        hideClaimedQuests: false, autoSearch: '', flowSearch: '', workChapterFilter: 'ALL', autoChapterFilter: 'ALL', buyMode: 1, collapsed: {}, showDevBar: true
       },
       stats: { totalPlaySec: 0, clicks: 0, offlineSec: 0, salvaged: 0 },
       lastTick: Date.now()
@@ -498,7 +498,7 @@ window.ATM = (function () {
     const mf = state.systems.mobFarm, mfStats = getMobFarmStats();
     if (mfStats.unlocked && mf.active) {
       const mobsKilled = mfStats.spawnRate * dt; mf.kills += mobsKilled; const lm = mfStats.lootMult;
-      const drops = { rotten_flesh: mobsKilled * 0.7 * lm, bone: mobsKilled * 0.55 * lm, gunpowder: mobsKilled * 0.45 * lm, ender_pearl: mobsKilled * 0.14 * lm, mob_essence: mobsKilled * 1.2 * lm, wither_skull: mobsKilled * mfStats.skullChance };
+      const drops = { rotten_flesh: mobsKilled * 0.7 * lm, bone: mobsKilled * 0.55 * lm, string: mobsKilled * 0.5 * lm, gunpowder: mobsKilled * 0.45 * lm, ender_pearl: mobsKilled * 0.14 * lm, mob_essence: mobsKilled * 1.2 * lm, wither_skull: mobsKilled * mfStats.skullChance };
       if (mf.hopper) drops.liquid_xp = mobsKilled * 18 * lm;
       Object.entries(drops).forEach(([id, amt]) => { if (amt > 0) { addRes(id, amt); rates[id] = (rates[id] || 0) + amt / dt; } });
 
@@ -581,19 +581,33 @@ window.ATM = (function () {
     if (!a || !isUnlocked(a) || !hasCost(a.cost)) return false;
     spendCost(a.cost);
     const mult = getMultiplier(a.tag || a.id);
+    const gained = {};
     Object.entries(a.produces).forEach(([resId, amt]) => {
-      if (typeof amt === 'object' && amt.chance) { const e = amt.amount * amt.chance * mult, g = Math.floor(e); addRes(resId, g + (Math.random() < (e - g) ? 1 : 0)); }
-      else addRes(resId, amt * mult);
+      let actual = 0;
+      if (typeof amt === 'object' && amt.chance) { const e = amt.amount * amt.chance * mult, g = Math.floor(e); actual = addRes(resId, g + (Math.random() < (e - g) ? 1 : 0)); }
+      else actual = addRes(resId, amt * mult);
+      if (actual > 0) gained[resId] = actual;
     });
-    state.stats.clicks++; if (window.ATM_UI) ATM_UI.updateLiveValues(); return true;
+    state.stats.clicks++;
+    if (window.ATM_UI) {
+      ATM_UI.updateLiveValues();
+      if (ATM_UI.flashResourceGains) ATM_UI.flashResourceGains(gained);
+    }
+    return gained;
   }
 
   function buyMachine(id) {
     const m = registry.machines.find(x => x.id === id); if (!m || !isUnlocked(m)) return false;
     const mode = state.ui.buyMode, qty = mode === 'max' ? Math.max(1, getMaxAffordable(m)) : mode;
     if (!spendCost(getBulkMachineCost(m, qty))) return false;
-    state.machines[m.id] = (state.machines[m.id] || 0) + qty;
-    saveGame(false); if (window.ATM_UI) ATM_UI.markDirty(); return true;
+    const prevOwned = state.machines[m.id] || 0;
+    state.machines[m.id] = prevOwned + qty;
+    saveGame(false);
+    if (window.ATM_UI) {
+      if (prevOwned === 0) ATM_UI.markDirty();
+      else ATM_UI.updateLiveValues();
+    }
+    return qty;
   }
 
   function togglePause(id) { state.paused[id] = !state.paused[id]; saveGame(false); if (window.ATM_UI) ATM_UI.markDirty(); }
