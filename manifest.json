@@ -1,0 +1,10 @@
+{
+  "name": "ATM10: To the Sky Incremental (v9)",
+  "short_name": "ATM10 Sky Idle",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0f1117",
+  "theme_color": "#0f1117",
+  "icons": []
+}
