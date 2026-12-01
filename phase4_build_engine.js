@@ -1,0 +1,731 @@
+window.ATM = (function () {
+  const SAVE_KEY = 'atm_tts_inc_v9';
+  const LEGACY_KEYS = ['atm_tts_inc_v8', 'atm_tts_inc_v7', 'atm_tts_inc_v6', 'atm_tts_inc_v5', 'atm_tts_inc_v4', 'atm_tts_inc_v3', 'atm_tts_inc_v2', 'atm_tts_incremental_v1'];
+  const TEN_DAYS_SEC = 10 * 86400;
+
+  const registry = { chapters: [], resources: {}, actions: [], machines: [], upgrades: [], quests: [] };
+
+  let state = createDefaultState();
+  let netRates = {};
+  let machineTelemetry = {};
+  let kineticInfo = { genSU: 0, useSU: 0, overstressed: false };
+  let feInfo = { genFE: 0, useFE: 0, eff: 1 };
+  let ae2Info = { usedCh: 0, maxCh: 8 };
+  let pncInfo = { bar: 0, maxBar: 5.0 };
+  let lastFrame = Date.now();
+  let lastSave = Date.now();
+
+  const GATEWAYS = {
+    blaze: { id: 'blaze', name: 'Blaze Trial Pearl', icon: '🔥', waves: 3, baseHp: 120, cost: { coal: 40, redstone: 30, iron: 16 }, reward: { blaze_rod: 18, mob_essence: 120, liquid_xp: 800 } },
+    enderman: { id: 'enderman', name: 'Enderian Gateway Pearl', icon: '👁️', waves: 4, baseHp: 320, cost: { gold: 24, quartz: 40, blaze_rod: 8 }, reward: { ender_pearl: 20, mob_essence: 300, liquid_xp: 2000 } },
+    wither: { id: 'wither', name: 'Withered Ossuary Pearl', icon: '💀', waves: 5, baseHp: 900, cost: { wither_skull: 3, obsidian: 20, ender_pearl: 12 }, reward: { nether_star: 2, mob_essence: 800, liquid_xp: 5000 } }
+  };
+
+  const HNN_MODELS = {
+    blaze: { id: 'blaze', name: 'Blaze Data Model', icon: '🔥', prod: 'blaze_rod', baseRate: 0.4 },
+    enderman: { id: 'enderman', name: 'Enderman Data Model', icon: '👁️', prod: 'ender_pearl', baseRate: 0.35 },
+    wither: { id: 'wither', name: 'Wither Data Model', icon: '⭐', prod: 'nether_star', baseRate: 0.05 },
+    warden: { id: 'warden', name: 'Warden Data Model', icon: '💙', prod: 'echo_shard', baseRate: 0.08 }
+  };
+
+  // Ch 10: Dimensional & Cataclysm Boss Raids (DPS-scaled, zero forced timers!)
+  const RAIDS = {
+    mining_dim: { id: 'mining_dim', name: 'Mining Dim: Deep Dark & Ore Sight', icon: '🟡', hp: 1200, req: 'act3_unlock', cost: { netherite: 4, coal: 100 }, reward: { allthemodium: 4, echo_shard: 6 } },
+    nether_bastion: { id: 'nether_bastion', name: 'Nether: Vibranium Bastion', icon: '🟢', hp: 3800, req: 'gear_allthemodium', cost: { allthemodium: 2, blaze_rod: 30 }, reward: { vibranium: 4, nether_star: 2 } },
+    end_highlands: { id: 'end_highlands', name: 'The End: Unobtainium Highlands', icon: '🟣', hp: 9500, req: 'gear_vibranium', cost: { vibranium: 2, ender_pearl: 50 }, reward: { unobtainium: 4, draconic_dust: 40 } },
+    the_other: { id: 'the_other', name: 'The Other: Piglich Pyramid & Cataclysm', icon: '❤️', hp: 28000, req: 'gear_unobtainium', cost: { unobtainium: 2, soul_lava: 2000 }, reward: { piglich_heart: 4, cataclysm_relic: 2 } }
+  };
+
+  // Ch 12: Authentic ATM10 Runic Star Altar 8 Components
+  const STAR_COMPONENTS = [
+    { id: 'dragon_soul', name: 'Dragon Soul', icon: '🐉', cost: { draconic_dust: 400, piglich_heart: 16, cataclysm_relic: 6, soul_lava: 40000 } },
+    { id: 'improbable_device', name: 'Improbable Probability Device', icon: '🎲', cost: { antimatter: 16, me_processor: 500, pcb: 250, spell_orb: 30 } },
+    { id: 'withers_compass', name: 'Wither\'s Compass', icon: '🧭', cost: { nether_star: 120, echo_shard: 80, insanium: 120, honeycomb: 1200 } },
+    { id: 'philosophers_fuel', name: 'Philosopher\'s Fuel', icon: '⚗️', cost: { polonium: 200, insanium: 150, evil_blood: 120000, ferricore: 120 } },
+    { id: 'nexium_emitter', name: 'Nexium Emitter', icon: '📡', cost: { niotic_crystal: 300, fluxite: 250, me_processor: 400, energized_steel: 600 } },
+    { id: 'oblivion_shard', name: 'Oblivion Shard', icon: '🗡️', cost: { runic_crystal: 6, cataclysm_relic: 8, evil_blood: 100000, iesnium: 180 } },
+    { id: 'pulsating_black_hole', name: 'Pulsating Black Hole', icon: '🕳️', cost: { paradox_cell: 60, spell_orb: 35, pcb: 200, pink_slime: 100000 } },
+    { id: 'dimensional_seed', name: 'Dimensional Seed', icon: '🌱', cost: { cobble: 250000, wood: 100000, obsidian: 15000, allthemodium: 40 } }
+  ];
+
+  function createDefaultState() {
+    return {
+      version: 9,
+      resources: {}, discovered: {}, machines: {}, paused: {}, upgrades: {}, quests: {},
+      systems: {
+        meshMode: 'balanced',
+        createRPM: 1,
+        mobFarm: { active: true, dreadfulDirt: 0, fans: 0, masherSharpness: 0, masherLooting: 0, masherBeheading: 0, hopper: false, kills: 0 },
+        gateway: { activeId: null, wave: 0, progress: 0, clears: {} },
+        hnn: { blaze: { xp: 0, active: false }, enderman: { xp: 0, active: false }, wither: { xp: 0, active: false }, warden: { xp: 0, active: false } },
+        bees: { productivityGene: 0, metaturnal: false },
+        fission: { burnRate: 1, scrammed: false, scramReason: '' },
+        occultism: { durability: 100, eternalStella: false },
+        // Act III Systems
+        forge: { tier: 1, aureal: 0, souls: 0, blood: 0, xp: 0 },
+        paradox: { instability: 0, lockedSec: 0, targetRes: 'antimatter' },
+        raid: { activeId: null, progress: 0, clears: {}, autoRepeat: false },
+        starAltar: { forged: {} } // { componentId: count }
+      },
+      qol: { smartVoid: false, ae2Queue: [], timeBottleSec: 0, boosts: {} },
+      ui: {
+        activeTab: 'actions', resScope: 'KEY', autoView: 'chapter',
+        autoModFilter: 'ALL', techModFilter: 'ALL', sysActFilter: 'ALL',
+        hideClaimedQuests: false, autoSearch: '', buyMode: 1, collapsed: {}, showDevBar: true
+      },
+      stats: { totalPlaySec: 0, clicks: 0, offlineSec: 0, salvaged: 0 },
+      lastTick: Date.now()
+    };
+  }
+
+  function registerChapter(ch) {
+    registry.chapters.push(ch);
+    (ch.resources || []).forEach(r => { registry.resources[r.id] = { chapter: ch.id, mod: r.mod || ch.primaryMod || 'Core', ...r }; });
+    (ch.actions || []).forEach(a => registry.actions.push({ chapter: ch.id, mod: a.mod || ch.primaryMod || 'Core', ...a }));
+    (ch.machines || []).forEach(m => registry.machines.push({ chapter: ch.id, mod: m.mod || ch.primaryMod || 'Core', ...m }));
+    (ch.upgrades || []).forEach(u => registry.upgrades.push({ chapter: ch.id, mod: u.mod || ch.primaryMod || 'Core', ...u }));
+    (ch.quests || []).forEach(q => registry.quests.push({ chapter: ch.id, mod: q.mod || ch.primaryMod || 'Core', ...q }));
+  }
+
+  function fmt(n) {
+    if (!isFinite(n) || isNaN(n)) return '0';
+    const abs = Math.abs(n);
+    if (abs < 1000) return abs % 1 === 0 ? String(Math.floor(n)) : n.toFixed(1);
+    const suffixes = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi'];
+    const tier = Math.floor(Math.log10(abs) / 3);
+    if (tier < suffixes.length) return (n / Math.pow(1000, tier)).toFixed(2) + suffixes[tier];
+    return n.toExponential(2);
+  }
+
+  function fmtETA(seconds) {
+    if (!isFinite(seconds) || seconds <= 0) return '—';
+    if (seconds > TEN_DAYS_SEC) return '10d+';
+    if (seconds < 60) return Math.ceil(seconds) + 's';
+    const mins = Math.floor(seconds / 60);
+    if (mins < 60) return mins + 'm ' + Math.floor(seconds % 60) + 's';
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return hrs + 'h ' + (mins % 60) + 'm';
+    const days = Math.floor(hrs / 24);
+    return days + 'd ' + (hrs % 24) + 'h';
+  }
+
+  function res(id) { return state.resources[id] || 0; }
+
+  function getCap(id) {
+    const r = registry.resources[id];
+    if (!r) return 64;
+    if (r.type === 'fluid') {
+      let cap = 4000;
+      registry.machines.forEach(m => { if (m.fluidCapBonus) cap += (state.machines[m.id] || 0) * m.fluidCapBonus; });
+      return Math.floor(cap * getMultiplier('fluid_cap'));
+    }
+    let cap = 64;
+    registry.machines.forEach(m => { if (m.itemCapBonus) cap += (state.machines[m.id] || 0) * m.itemCapBonus; });
+    return Math.floor(cap * getMultiplier('item_cap'));
+  }
+
+  function addRes(id, amount) {
+    if (amount <= 0) return 0;
+    const cap = getCap(id), cur = res(id), next = Math.min(cap, cur + amount);
+    state.resources[id] = next;
+    if (!state.discovered[id]) { state.discovered[id] = true; if (window.ATM_UI) ATM_UI.markDirty(); }
+    return next - cur;
+  }
+
+  function hasCost(costObj) {
+    if (!costObj) return true;
+    return Object.entries(costObj).every(([id, amt]) => amt <= 0 || res(id) >= amt);
+  }
+
+  function spendCost(costObj) {
+    if (!costObj) return true;
+    if (!hasCost(costObj)) return false;
+    Object.entries(costObj).forEach(([id, amt]) => { if (amt > 0) state.resources[id] = Math.max(0, res(id) - amt); });
+    return true;
+  }
+
+  function getMultiplier(tag) {
+    let mult = 1;
+    registry.upgrades.forEach(u => { if (state.upgrades[u.id] && u.multipliers && u.multipliers[tag]) mult *= u.multipliers[tag]; });
+    if (tag === 'all_machines' && state.systems.forge.tier > 1) {
+      mult *= 1 + (state.systems.forge.tier - 1) * 0.15;
+    }
+    return mult;
+  }
+
+  function isUnlocked(item) {
+    if (!item.req) return true;
+    if (item.req.upgrades && !item.req.upgrades.every(id => state.upgrades[id])) return false;
+    if (item.req.quests && !item.req.quests.every(id => state.quests[id])) return false;
+    if (item.req.discovered && !item.req.discovered.every(id => state.discovered[id])) return false;
+    if (item.req.resources && !Object.entries(item.req.resources).every(([id, amt]) => state.discovered[id] && res(id) >= amt)) return false;
+    return true;
+  }
+
+  function getMachineCostAt(m, index) {
+    const scale = Math.pow(m.costScale || 1.18, index);
+    const out = {};
+    Object.entries(m.baseCost).forEach(([id, amt]) => { out[id] = Math.ceil(amt * scale); });
+    return out;
+  }
+
+  function getBulkMachineCost(m, qty) {
+    const owned = state.machines[m.id] || 0, count = Math.max(1, qty), total = {};
+    for (let i = 0; i < count; i++) {
+      Object.entries(getMachineCostAt(m, owned + i)).forEach(([id, amt]) => { total[id] = (total[id] || 0) + amt; });
+    }
+    return total;
+  }
+
+  function getMaxAffordable(m) {
+    const owned = state.machines[m.id] || 0; let count = 0; const running = {};
+    while (count < 100) {
+      const next = getMachineCostAt(m, owned + count);
+      if (!Object.entries(next).every(([id, amt]) => (running[id] || 0) + amt <= res(id))) break;
+      Object.entries(next).forEach(([id, amt]) => { running[id] = (running[id] || 0) + amt; });
+      count++;
+    }
+    return count;
+  }
+
+  function getSalvageRefund(m, qty) {
+    const owned = state.machines[m.id] || 0, actual = Math.min(owned, Math.max(0, qty)), refund = {};
+    for (let i = 1; i <= actual; i++) {
+      Object.entries(getMachineCostAt(m, owned - i)).forEach(([id, amt]) => { refund[id] = (refund[id] || 0) + Math.floor(amt * 0.75); });
+    }
+    return { actual, refund };
+  }
+
+  function salvageMachine(id, qty) {
+    const m = registry.machines.find(x => x.id === id); if (!m) return false;
+    const { actual, refund } = getSalvageRefund(m, qty); if (actual <= 0) return false;
+    state.machines[m.id] = Math.max(0, (state.machines[m.id] || 0) - actual);
+    Object.entries(refund).forEach(([resId, amt]) => addRes(resId, amt));
+    state.stats.salvaged += actual;
+    saveGame(false);
+    if (window.ATM_UI) { ATM_UI.markDirty(); ATM_UI.showToast(`Salvaged ${actual}x ${m.name} (75% refunded)`); }
+    return true;
+  }
+
+  // --- ACT I & II SYSTEMS ---
+  function getMobFarmStats() {
+    const mf = state.systems.mobFarm, unlocked = !!state.upgrades.mob_farm_unlock;
+    const spawnRate = unlocked ? (0.35 + mf.dreadfulDirt * 0.45) * (1 + mf.fans * 0.25) : 0;
+    const dps = unlocked ? (12 + mf.masherSharpness * 14) * (1 + mf.fans * 0.15) : 0;
+    const lootMult = 1 + mf.masherLooting * 0.55;
+    const skullChance = Math.min(0.45, 0.02 + mf.masherBeheading * 0.06);
+    return { unlocked, spawnRate, dps, lootMult, skullChance };
+  }
+
+  function getBossDPS() {
+    const base = Math.max(25, getMobFarmStats().dps);
+    return base * getMultiplier('boss_dps') * (1 + (state.systems.forge.tier - 1) * 0.25);
+  }
+
+  function getMobFarmUpgradeCost(key) {
+    const mf = state.systems.mobFarm;
+    if (key === 'dreadfulDirt') { const lv = mf.dreadfulDirt; return { dirt: Math.ceil(16 * Math.pow(1.35, lv)), rotten_flesh: Math.ceil(12 * Math.pow(1.4, lv)), bone: Math.ceil(8 * Math.pow(1.4, lv)) }; }
+    if (key === 'fans') { const lv = mf.fans; return { iron: Math.ceil(12 * Math.pow(1.35, lv)), redstone: Math.ceil(14 * Math.pow(1.35, lv)) }; }
+    if (key === 'masherSharpness') { const lv = mf.masherSharpness; return { iron: Math.ceil(18 * Math.pow(1.38, lv)), diamond: Math.ceil(2 * Math.pow(1.35, lv)) }; }
+    if (key === 'masherLooting') { const lv = mf.masherLooting; return { gold: Math.ceil(14 * Math.pow(1.38, lv)), lapis: Math.ceil(20 * Math.pow(1.38, lv)) }; }
+    if (key === 'masherBeheading') { const lv = mf.masherBeheading; return { iron: Math.ceil(24 * Math.pow(1.4, lv)), obsidian: Math.ceil(6 * Math.pow(1.35, lv)) }; }
+    if (key === 'hopper') return { iron: 20, ender_pearl: 4, obsidian: 4 };
+    return {};
+  }
+
+  function buyMobFarmUpgrade(key) {
+    const cost = getMobFarmUpgradeCost(key); if (!spendCost(cost)) return false;
+    if (key === 'hopper') state.systems.mobFarm.hopper = true;
+    else state.systems.mobFarm[key] = (state.systems.mobFarm[key] || 0) + 1;
+    saveGame(false); if (window.ATM_UI) ATM_UI.markDirty(); return true;
+  }
+
+  function startGateway(gwId) {
+    const gw = GATEWAYS[gwId]; if (!gw || state.systems.gateway.activeId || !spendCost(gw.cost)) return false;
+    state.systems.gateway.activeId = gwId; state.systems.gateway.wave = 1; state.systems.gateway.progress = 0;
+    saveGame(false); if (window.ATM_UI) { ATM_UI.markDirty(); ATM_UI.showToast(`Opened ${gw.name}!`); }
+    return true;
+  }
+
+  function getHnnTier(xp) {
+    if (xp >= 1800) return { name: 'Self-Aware', mult: 5.0, next: null };
+    if (xp >= 700) return { name: 'Superior', mult: 3.0, next: 1800 };
+    if (xp >= 240) return { name: 'Advanced', mult: 1.8, next: 700 };
+    if (xp >= 60) return { name: 'Basic', mult: 1.0, next: 240 };
+    return { name: 'Faulty', mult: 0.35, next: 60 };
+  }
+
+  function toggleHnnModel(id) { if (state.systems.hnn[id]) { state.systems.hnn[id].active = !state.systems.hnn[id].active; saveGame(false); if (window.ATM_UI) ATM_UI.markDirty(); } }
+
+  function spliceBeeGene(type) {
+    if (type === 'productivity') {
+      const lv = state.systems.bees.productivityGene; if (lv >= 3) return false;
+      if (!spendCost({ honeycomb: 120 * Math.pow(3, lv), draconic_dust: 15 * Math.pow(2.5, lv) })) return false;
+      state.systems.bees.productivityGene++;
+    } else if (type === 'metaturnal') {
+      if (state.systems.bees.metaturnal || !spendCost({ honeycomb: 250, ender_pearl: 40 })) return false;
+      state.systems.bees.metaturnal = true;
+    }
+    saveGame(false); if (window.ATM_UI) { ATM_UI.markDirty(); ATM_UI.showToast('Bee Gene Spliced!'); } return true;
+  }
+
+  function setFissionBurn(val) {
+    state.systems.fission.burnRate = Math.max(1, Math.min(25, Number(val)));
+    state.systems.fission.scrammed = false; state.systems.fission.scramReason = '';
+    saveGame(false); if (window.ATM_UI) ATM_UI.markDirty();
+  }
+
+  function repairOccultismMiner() {
+    if (!spendCost({ spirit_attuned_gem: 6, iron: 40 })) return false;
+    state.systems.occultism.durability = 100; saveGame(false);
+    if (window.ATM_UI) { ATM_UI.markDirty(); ATM_UI.showToast('Demon Miner Repaired'); } return true;
+  }
+
+  // --- ACT III SYSTEMS ---
+  // 1. Hephaestus Forge (4-Essence Infusion + Rituals)
+  function chargeForgeEssence(type) {
+    const f = state.systems.forge;
+    const cap = f.tier * 500;
+    if (type === 'aureal' && f.aureal < cap && spendCost({ aureal: 50 })) f.aureal = Math.min(cap, f.aureal + 100);
+    else if (type === 'souls' && f.souls < cap && spendCost({ mob_essence: 200 })) f.souls = Math.min(cap, f.souls + 100);
+    else if (type === 'blood' && f.blood < cap && spendCost({ evil_blood: 5000 })) f.blood = Math.min(cap, f.blood + 100);
+    else if (type === 'xp' && f.xp < cap && spendCost({ liquid_xp: 5000 })) f.xp = Math.min(cap, f.xp + 100);
+    else return false;
+    saveGame(false); if (window.ATM_UI) ATM_UI.markDirty(); return true;
+  }
+
+  function runForgeRitual(ritual) {
+    const f = state.systems.forge;
+    if (ritual === 'runic_crystal') {
+      if (f.aureal < 150 || f.souls < 150 || f.blood < 150 || f.xp < 150) return false;
+      if (!spendCost({ diamond: 40, iesnium: 20 })) return false;
+      f.aureal -= 150; f.souls -= 150; f.blood -= 150; f.xp -= 150;
+      addRes('runic_crystal', 1);
+      if (window.ATM_UI) ATM_UI.showToast('🔮 Forged 1x Runic Attuned Crystal!');
+    } else if (ritual === 'upgrade_tier') {
+      if (f.tier >= 5) return false;
+      const reqEss = f.tier * 300;
+      if (f.aureal < reqEss || f.souls < reqEss || f.blood < reqEss || f.xp < reqEss) return false;
+      f.aureal -= reqEss; f.souls -= reqEss; f.blood -= reqEss; f.xp -= reqEss;
+      f.tier++;
+      if (window.ATM_UI) ATM_UI.showToast(`🔨 Hephaestus Forge Upgraded to Tier ${f.tier}! (+15% All Speed & +25% Boss DPS)`);
+    }
+    saveGame(false); if (window.ATM_UI) ATM_UI.markDirty(); return true;
+  }
+
+  // 2. Just Dire Things Paradox Machine (Duplicate rare resource using Time Charge + Instability)
+  function triggerParadoxDupe(resId) {
+    const p = state.systems.paradox;
+    if (p.lockedSec > 0 || state.qol.timeBottleSec < 120 || !spendCost({ paradox_cell: 4 })) return false;
+    const cur = res(resId);
+    if (cur < 1) return false;
+    state.qol.timeBottleSec -= 120;
+    const gain = Math.max(2, Math.min(Math.floor(cur * 0.25), 25));
+    addRes(resId, gain);
+    p.instability += 38;
+    if (p.instability >= 100) {
+      p.instability = 100;
+      p.lockedSec = 180; // Safe cooldown lock instead of world griefing
+      if (window.ATM_UI) ATM_UI.showToast(`⚠️ Paradox Overheat! Duplicated +${gain}, cooling for 3m.`);
+    } else {
+      if (window.ATM_UI) ATM_UI.showToast(`🌀 Paradox Duplicated +${gain} ${registry.resources[resId]?.name || resId}!`);
+    }
+    saveGame(false); if (window.ATM_UI) ATM_UI.markDirty(); return true;
+  }
+
+  // 3. Dimensional Boss Raids (DPS-scaled)
+  function startRaid(raidId) {
+    const rd = RAIDS[raidId];
+    if (!rd || state.systems.raid.activeId) return false;
+    if (rd.req && !state.upgrades[rd.req]) return false;
+    if (!spendCost(rd.cost)) return false;
+    state.systems.raid.activeId = raidId;
+    state.systems.raid.progress = 0;
+    saveGame(false); if (window.ATM_UI) { ATM_UI.markDirty(); ATM_UI.showToast(`Started Raid: ${rd.name}`); }
+    return true;
+  }
+
+  function toggleRaidRepeat() {
+    state.systems.raid.autoRepeat = !state.systems.raid.autoRepeat;
+    saveGame(false); if (window.ATM_UI) ATM_UI.markDirty();
+  }
+
+  // 4. Runic Star Altar (Ch 12)
+  function craftStarComponent(compId) {
+    const c = STAR_COMPONENTS.find(x => x.id === compId);
+    if (!c || !spendCost(c.cost)) return false;
+    state.systems.starAltar.forged[compId] = (state.systems.starAltar.forged[compId] || 0) + 1;
+    saveGame(false); if (window.ATM_UI) { ATM_UI.markDirty(); ATM_UI.showToast(`Forged ${c.icon} ${c.name}!`); }
+    return true;
+  }
+
+  function forgeAtmStar() {
+    const forged = state.systems.starAltar.forged;
+    if (!STAR_COMPONENTS.every(c => (forged[c.id] || 0) >= 1)) return false;
+    const alloyCost = { alloy_vib_atm: 4, alloy_uno_atm: 4, alloy_uno_vib: 4, nether_star: 54 };
+    if (!spendCost(alloyCost)) return false;
+    STAR_COMPONENTS.forEach(c => { forged[c.id]--; });
+    addRes('atm_star', 1);
+    saveGame(true);
+    if (window.ATM_UI) {
+      ATM_UI.markDirty();
+      ATM_UI.openModal('⭐ THE ATM STAR FORGED!', '<p class="card-desc">Congratulations! You have unified 20+ mods across 12 chapters at the Runic Star Altar to forge <strong>The ATM Star</strong>. You have now unlocked the <strong>Creative Energy Cube</strong> and <strong>Starry Bee</strong> post-game loop toward the 18x ATM Star Block!</p>');
+    }
+    return true;
+  }
+
+  // QoL: AE2 Queue & Time-in-a-Bottle
+  function addAe2Queue(machineId, delta = 1) {
+    if (!state.upgrades.ae2_autocraft_qol) return false;
+    const owned = state.machines[machineId] || 0;
+    const ex = state.qol.ae2Queue.find(q => q.id === machineId);
+    if (ex) ex.targetCount += delta; else state.qol.ae2Queue.push({ id: machineId, targetCount: owned + delta });
+    saveGame(false); if (window.ATM_UI) { ATM_UI.markDirty(); ATM_UI.showToast('Queued in AE2 Auto-Builder'); } return true;
+  }
+  function clearAe2Queue() { state.qol.ae2Queue = []; saveGame(false); if (window.ATM_UI) ATM_UI.markDirty(); }
+  function applyTimeBoost(machineId) {
+    if (state.qol.timeBottleSec < 60) return false;
+    state.qol.timeBottleSec -= 60;
+    state.qol.boosts[machineId] = (state.qol.boosts[machineId] || 0) + 60;
+    saveGame(false); if (window.ATM_UI) { ATM_UI.markDirty(); ATM_UI.showToast('⏳ 4x Boost (+60s)!'); } return true;
+  }
+
+  function simulateStep(dt) {
+    const rates = {}, telemetry = {};
+
+    if (state.upgrades.jdt_time_bottle || state.upgrades.ars_source_qol) {
+      state.qol.timeBottleSec = Math.min(14400, (state.qol.timeBottleSec || 0) + dt * 1.5);
+    }
+    Object.keys(state.qol.boosts).forEach(mid => { state.qol.boosts[mid] -= dt; if (state.qol.boosts[mid] <= 0) delete state.qol.boosts[mid]; });
+
+    // Cool down Paradox Instability
+    const px = state.systems.paradox;
+    if (px.lockedSec > 0) px.lockedSec = Math.max(0, px.lockedSec - dt);
+    if (px.instability > 0) px.instability = Math.max(0, px.instability - dt * 0.55);
+
+    // Create SU
+    let genSU = 0, useSU = 0; const rpm = state.systems.createRPM || 1;
+    registry.machines.forEach(m => {
+      const c = state.machines[m.id] || 0; if (c <= 0 || state.paused[m.id]) return;
+      if (m.suGen) genSU += m.suGen * c; if (m.suUse) useSU += m.suUse * c * rpm;
+    });
+    const overstressed = useSU > genSU && useSU > 0;
+    kineticInfo = { genSU, useSU, overstressed };
+
+    // AE2 Channels
+    let maxCh = 8 + (state.upgrades.ae2_controller ? 24 : 0) + (state.upgrades.ae2_p2p ? 64 : 0), usedCh = 0;
+    registry.machines.forEach(m => { if (m.ae2Channels && (state.machines[m.id] || 0) > 0 && !state.paused[m.id]) usedCh += m.ae2Channels; });
+    ae2Info = { usedCh, maxCh };
+
+    // PneumaticCraft Pressure
+    const compC = state.machines.pnc_compressor || 0;
+    const pncLoad = (state.machines.pnc_assembly || 0) * 1.2;
+    const maxBar = state.upgrades.pnc_high_pressure ? 10.0 : 5.0;
+    const bar = compC > 0 ? Math.min(maxBar, Math.max(0, (compC * 2.5) - pncLoad * 0.4)) : 0;
+    pncInfo = { bar, maxBar };
+
+    // Forge Energy (FE/s)
+    let genFE = 0, useFE = 0;
+    registry.machines.forEach(m => {
+      const c = state.machines[m.id] || 0; if (c <= 0 || state.paused[m.id] || !m.feGen) return;
+      let eff = 1;
+      if (m.consumes) Object.entries(m.consumes).forEach(([id, r]) => { const need = r * c * dt; if (need > 0) eff = Math.min(eff, res(id) / need); });
+      genFE += m.feGen * c * Math.max(0, Math.min(1, eff)) * getMultiplier('fe_gen');
+    });
+    registry.machines.forEach(m => { const c = state.machines[m.id] || 0; if (c > 0 && !state.paused[m.id] && m.feUse) useFE += m.feUse * c; });
+    const feEff = useFE > 0 ? Math.min(1, genFE / useFE) : 1;
+    feInfo = { genFE, useFE, eff: feEff };
+
+    const meshMode = state.systems.meshMode || 'balanced';
+    const meshSpeedMod = meshMode === 'efficiency' ? 1.5 : (meshMode === 'fortune' ? 0.75 : 1.0);
+    const meshYieldMod = meshMode === 'fortune' ? 1.45 : (meshMode === 'efficiency' ? 0.85 : 1.0);
+    const beeGeneMult = [1.0, 1.8, 3.2, 5.5][state.systems.bees.productivityGene || 0] * (state.systems.bees.metaturnal ? 1.5 : 1.0);
+
+    // Run Machines
+    registry.machines.forEach(m => {
+      const count = state.machines[m.id] || 0; if (count <= 0) return;
+      if (state.paused[m.id]) { telemetry[m.id] = { eff: 0, bottleneck: 'Paused', prod: {}, cons: {} }; return; }
+      if (m.suUse && overstressed) { telemetry[m.id] = { eff: 0, bottleneck: 'Overstressed', prod: {}, cons: {} }; return; }
+      if (m.ae2Channels && usedCh > maxCh) { telemetry[m.id] = { eff: 0, bottleneck: `AE2 Ch (${usedCh}/${maxCh})`, prod: {}, cons: {} }; return; }
+      if (m.isFission && state.systems.fission.scrammed) { telemetry[m.id] = { eff: 0, bottleneck: `SCRAM`, prod: {}, cons: {} }; return; }
+      if (m.isOccultMiner && !state.systems.occultism.eternalStella && state.systems.occultism.durability <= 0) { telemetry[m.id] = { eff: 0, bottleneck: 'Broken (Repair in 🎛️)', prod: {}, cons: {} }; return; }
+
+      let speedMult = getMultiplier(m.tag || m.id) * getMultiplier('all_machines');
+      if (state.qol.boosts[m.id]) speedMult *= 4;
+      if (m.suUse) speedMult *= rpm;
+      if (m.isSieve) speedMult *= meshSpeedMod;
+      if (m.isBee) speedMult *= beeGeneMult;
+      if (m.usesPressure) speedMult *= Math.max(0.2, bar / 2.5);
+      if (m.isFission) speedMult *= state.systems.fission.burnRate;
+
+      let eff = 1, bottleneck = null;
+      if (m.feUse && feEff < 0.999) { eff = Math.min(eff, feEff); bottleneck = `Low FE (${Math.round(feEff * 100)}%)`; }
+      if (m.consumes) {
+        Object.entries(m.consumes).forEach(([id, rate]) => {
+          const needed = rate * count * speedMult * dt;
+          if (needed > 0) {
+            const ratio = res(id) / needed;
+            if (ratio < eff) { eff = ratio; bottleneck = 'Low ' + (registry.resources[id]?.name || id); }
+          }
+        });
+      }
+      if (m.isFission && eff < 0.5) {
+        state.systems.fission.scrammed = true; state.systems.fission.scramReason = bottleneck || 'Low Coolant';
+        telemetry[m.id] = { eff: 0, bottleneck: `SCRAM`, prod: {}, cons: {} }; return;
+      }
+      if (m.produces && eff > 0 && Object.keys(m.produces).every(id => res(id) >= getCap(id) - 1e-6)) { eff = 0; bottleneck = 'Storage Full'; }
+
+      eff = Math.max(0, Math.min(1, eff));
+      const prodMap = {}, consMap = {};
+      if (eff > 0) {
+        if (m.isOccultMiner && !state.systems.occultism.eternalStella) state.systems.occultism.durability = Math.max(0, state.systems.occultism.durability - dt * 0.15 * count);
+        if (m.consumes) Object.entries(m.consumes).forEach(([id, rate]) => {
+          const used = rate * count * speedMult * eff;
+          state.resources[id] = Math.max(0, res(id) - used * dt);
+          rates[id] = (rates[id] || 0) - used; consMap[id] = used;
+        });
+        if (m.produces) Object.entries(m.produces).forEach(([id, rate]) => {
+          let outMult = (m.outputTag ? getMultiplier(m.outputTag) : 1) * (m.isSieve ? meshYieldMod : 1);
+          const gained = rate * count * speedMult * outMult * eff;
+          addRes(id, gained * dt);
+          rates[id] = (rates[id] || 0) + gained; prodMap[id] = gained;
+        });
+      }
+      telemetry[m.id] = { eff, bottleneck: eff < 0.99 ? bottleneck : null, prod: prodMap, cons: consMap };
+    });
+
+    // Mob Farm & Gateways
+    const mf = state.systems.mobFarm, mfStats = getMobFarmStats();
+    if (mfStats.unlocked && mf.active) {
+      const mobsKilled = mfStats.spawnRate * dt; mf.kills += mobsKilled; const lm = mfStats.lootMult;
+      const drops = { rotten_flesh: mobsKilled * 0.7 * lm, bone: mobsKilled * 0.55 * lm, gunpowder: mobsKilled * 0.45 * lm, ender_pearl: mobsKilled * 0.14 * lm, mob_essence: mobsKilled * 1.2 * lm, wither_skull: mobsKilled * mfStats.skullChance };
+      if (mf.hopper) drops.liquid_xp = mobsKilled * 18 * lm;
+      Object.entries(drops).forEach(([id, amt]) => { if (amt > 0) { addRes(id, amt); rates[id] = (rates[id] || 0) + amt / dt; } });
+
+      const gwState = state.systems.gateway;
+      if (gwState.activeId) {
+        const gw = GATEWAYS[gwState.activeId], waveHp = gw.baseHp * Math.pow(1.45, gwState.wave - 1);
+        gwState.progress += mfStats.dps * dt;
+        if (gwState.progress >= waveHp) {
+          gwState.progress -= waveHp;
+          if (gwState.wave < gw.waves) gwState.wave++;
+          else {
+            Object.entries(gw.reward).forEach(([id, amt]) => addRes(id, amt));
+            gwState.clears[gw.id] = (gwState.clears[gw.id] || 0) + 1;
+            gwState.activeId = null; gwState.wave = 0; gwState.progress = 0;
+            if (window.ATM_UI) { ATM_UI.markDirty(); ATM_UI.showToast(`Cleared ${gw.name}!`); }
+          }
+        }
+      }
+    }
+
+    // Ch 10: Dimensional Boss Raids (DPS-scaled)
+    const rState = state.systems.raid;
+    if (rState.activeId) {
+      const rd = RAIDS[rState.activeId];
+      rState.progress += getBossDPS() * dt;
+      if (rState.progress >= rd.hp) {
+        Object.entries(rd.reward).forEach(([id, amt]) => addRes(id, amt));
+        rState.clears[rd.id] = (rState.clears[rd.id] || 0) + 1;
+        if (rState.autoRepeat && spendCost(rd.cost)) {
+          rState.progress = 0;
+        } else {
+          rState.activeId = null; rState.progress = 0;
+          if (window.ATM_UI) { ATM_UI.markDirty(); ATM_UI.showToast(`Raid Complete: ${rd.name}!`); }
+        }
+      }
+    }
+
+    // HNN Simulation Chambers
+    const simCount = state.machines.hnn_sim_chamber || 0;
+    if (simCount > 0 && !state.paused.hnn_sim_chamber) {
+      Object.entries(HNN_MODELS).forEach(([id, def]) => {
+        const ms = state.systems.hnn[id]; if (!ms || !ms.active) return;
+        ms.xp += dt * simCount * 0.6;
+        const out = def.baseRate * simCount * getHnnTier(ms.xp).mult * feInfo.eff;
+        addRes(def.prod, out * dt); rates[def.prod] = (rates[def.prod] || 0) + out;
+      });
+    }
+
+    // AE2 Auto-Buy Queue
+    if (state.upgrades.ae2_autocraft_qol && state.qol.ae2Queue.length > 0) {
+      const job = state.qol.ae2Queue[0], m = registry.machines.find(x => x.id === job.id);
+      if (!m || (state.machines[job.id] || 0) >= job.targetCount) state.qol.ae2Queue.shift();
+      else if (spendCost(getBulkMachineCost(m, 1))) { state.machines[m.id] = (state.machines[m.id] || 0) + 1; if (window.ATM_UI) ATM_UI.markDirty(); }
+    }
+
+    netRates = rates; machineTelemetry = telemetry; state.stats.totalPlaySec += dt;
+  }
+
+  function runOfflineSimulation(elapsedSec, showSummary = true) {
+    if (elapsedSec < 5) return;
+    const before = { ...state.resources };
+    const chunks = Math.min(600, Math.max(20, Math.ceil(elapsedSec / 10)));
+    for (let i = 0; i < chunks; i++) simulateStep(elapsedSec / chunks);
+    state.stats.offlineSec += elapsedSec; saveGame(false);
+    if (window.ATM_UI) {
+      ATM_UI.markDirty();
+      if (showSummary) {
+        const gains = [];
+        Object.keys(state.resources).forEach(id => {
+          const diff = res(id) - (before[id] || 0), r = registry.resources[id];
+          if (diff >= 0.5 && r) gains.push(`<li><strong>${r.icon} ${r.name}:</strong> +${fmt(diff)}${res(id) >= getCap(id) - 0.01 ? ' <span style="color:var(--gold)">(MAX)</span>' : ''}</li>`);
+        });
+        ATM_UI.openModal(`Offline Progress (${fmtETA(elapsedSec)})`, gains.length ? `<ul style="margin:4px 0;padding-left:18px;">${gains.join('')}</ul>` : `<p class="card-desc">No passive machines produced resources yet.</p>`);
+      }
+    }
+  }
+
+  function doAction(id) {
+    const a = registry.actions.find(x => x.id === id);
+    if (!a || !isUnlocked(a) || !hasCost(a.cost)) return false;
+    spendCost(a.cost);
+    const mult = getMultiplier(a.tag || a.id);
+    Object.entries(a.produces).forEach(([resId, amt]) => {
+      if (typeof amt === 'object' && amt.chance) { const e = amt.amount * amt.chance * mult, g = Math.floor(e); addRes(resId, g + (Math.random() < (e - g) ? 1 : 0)); }
+      else addRes(resId, amt * mult);
+    });
+    state.stats.clicks++; if (window.ATM_UI) ATM_UI.updateLiveValues(); return true;
+  }
+
+  function buyMachine(id) {
+    const m = registry.machines.find(x => x.id === id); if (!m || !isUnlocked(m)) return false;
+    const mode = state.ui.buyMode, qty = mode === 'max' ? Math.max(1, getMaxAffordable(m)) : mode;
+    if (!spendCost(getBulkMachineCost(m, qty))) return false;
+    state.machines[m.id] = (state.machines[m.id] || 0) + qty;
+    saveGame(false); if (window.ATM_UI) ATM_UI.markDirty(); return true;
+  }
+
+  function togglePause(id) { state.paused[id] = !state.paused[id]; saveGame(false); if (window.ATM_UI) ATM_UI.markDirty(); }
+
+  function buyUpgrade(id) {
+    const u = registry.upgrades.find(x => x.id === id);
+    if (!u || state.upgrades[u.id] || !isUnlocked(u) || !spendCost(u.cost)) return false;
+    state.upgrades[u.id] = true;
+    if (u.id === 'drawer_void') state.qol.smartVoid = true;
+    if (u.id === 'eternal_stella') state.systems.occultism.eternalStella = true;
+    saveGame(false); if (window.ATM_UI) ATM_UI.markDirty(); return true;
+  }
+
+  function isQuestReady(q) {
+    if (state.quests[q.id]) return false;
+    if (q.checkRes && !Object.entries(q.checkRes).every(([id, amt]) => res(id) >= amt)) return false;
+    if (q.checkMachines && !Object.entries(q.checkMachines).every(([id, amt]) => (state.machines[id] || 0) >= amt)) return false;
+    if (q.checkUpgrades && !q.checkUpgrades.every(id => state.upgrades[id])) return false;
+    if (q.checkGateway && (state.systems.gateway.clears[q.checkGateway] || 0) < 1) return false;
+    return true;
+  }
+
+  function claimQuest(id) {
+    const q = registry.quests.find(x => x.id === id); if (!q || !isQuestReady(q)) return false;
+    state.quests[q.id] = true;
+    if (q.reward) Object.entries(q.reward).forEach(([resId, amt]) => addRes(resId, amt));
+    saveGame(false); if (window.ATM_UI) { ATM_UI.markDirty(); ATM_UI.showToast(`Quest Complete: ${q.title}`); } return true;
+  }
+
+  function migrateSave(parsed) {
+    const base = createDefaultState();
+    const merged = {
+      ...base, ...parsed, version: 9,
+      resources: { ...(parsed.resources || {}) }, discovered: { ...(parsed.discovered || {}) },
+      machines: { ...(parsed.machines || {}) }, paused: { ...(parsed.paused || {}) },
+      upgrades: { ...(parsed.upgrades || {}) }, quests: { ...(parsed.quests || {}) },
+      systems: {
+        ...base.systems, ...(parsed.systems || {}),
+        mobFarm: { ...base.systems.mobFarm, ...((parsed.systems && parsed.systems.mobFarm) || {}) },
+        gateway: { ...base.systems.gateway, ...((parsed.systems && parsed.systems.gateway) || {}) },
+        hnn: { ...base.systems.hnn, ...((parsed.systems && parsed.systems.hnn) || {}) },
+        bees: { ...base.systems.bees, ...((parsed.systems && parsed.systems.bees) || {}) },
+        fission: { ...base.systems.fission, ...((parsed.systems && parsed.systems.fission) || {}) },
+        occultism: { ...base.systems.occultism, ...((parsed.systems && parsed.systems.occultism) || {}) },
+        forge: { ...base.systems.forge, ...((parsed.systems && parsed.systems.forge) || {}) },
+        paradox: { ...base.systems.paradox, ...((parsed.systems && parsed.systems.paradox) || {}) },
+        raid: { ...base.systems.raid, ...((parsed.systems && parsed.systems.raid) || {}) },
+        starAltar: { ...base.systems.starAltar, ...((parsed.systems && parsed.systems.starAltar) || {}) }
+      },
+      qol: { ...base.qol, ...(parsed.qol || {}) }, ui: { ...base.ui, ...(parsed.ui || {}) }, stats: { ...base.stats, ...(parsed.stats || {}) }
+    };
+    Object.keys(merged.resources).forEach(id => { if (merged.resources[id] > 0) merged.discovered[id] = true; });
+    return merged;
+  }
+
+  function saveGame(toast = false) { state.lastTick = Date.now(); try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); if (toast && window.ATM_UI) ATM_UI.showToast('Game Saved'); } catch (e) {} }
+  function loadGame() {
+    try {
+      let raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) { for (const k of LEGACY_KEYS) { raw = localStorage.getItem(k); if (raw) break; } }
+      if (raw) { state = migrateSave(JSON.parse(raw)); const el = (Date.now() - (state.lastTick || Date.now())) / 1000; if (el > 10) runOfflineSimulation(el, true); }
+    } catch (e) {}
+  }
+  function exportBase64() { saveGame(false); return btoa(unescape(encodeURIComponent(JSON.stringify(state)))); }
+  function importBase64(code) { state = migrateSave(JSON.parse(decodeURIComponent(escape(atob(code.trim()))))); saveGame(true); if (window.ATM_UI) ATM_UI.markDirty(); }
+  function hardReset() { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} state = createDefaultState(); if (window.ATM_UI) ATM_UI.markDirty(); }
+
+  function runSelfTest() {
+    const backup = JSON.stringify(state), results = [];
+    try {
+      state = createDefaultState();
+      results.push({ name: '1. All 12 Chapters Registered', pass: registry.chapters.length === 12 });
+      doAction('chop_tree');
+      results.push({ name: '2. Manual Action + Cap', pass: res('wood') === 2 && fmtETA(15 * 86400) === '10d+' });
+
+      state.systems.forge = { tier: 1, aureal: 200, souls: 200, blood: 200, xp: 200 };
+      state.resources.diamond = 50; state.resources.iesnium = 30;
+      runForgeRitual('runic_crystal');
+      results.push({ name: '3. Hephaestus Forge Ritual', pass: res('runic_crystal') === 1 });
+
+      state.upgrades.act3_unlock = true; state.resources.netherite = 10; state.resources.coal = 200;
+      startRaid('mining_dim');
+      simulateStep(60);
+      results.push({ name: '4. DPS-Scaled Dimensional Raid', pass: (state.systems.raid.clears.mining_dim || 0) >= 1 && res('allthemodium') > 0 });
+
+      state.qol.timeBottleSec = 300; state.resources.paradox_cell = 10; state.resources.antimatter = 10;
+      triggerParadoxDupe('antimatter');
+      results.push({ name: '5. Paradox Duplicator & Instability', pass: res('antimatter') > 10 && state.systems.paradox.instability > 0 });
+
+      STAR_COMPONENTS.forEach(c => { state.systems.starAltar.forged[c.id] = 1; });
+      state.resources.alloy_vib_atm = 10; state.resources.alloy_uno_atm = 10; state.resources.alloy_uno_vib = 10; state.resources.nether_star = 100;
+      forgeAtmStar();
+      results.push({ name: '6. Runic Star Altar → ATM Star', pass: res('atm_star') === 1 });
+
+      const dec = JSON.parse(decodeURIComponent(escape(atob(exportBase64()))));
+      results.push({ name: '7. Save v9 Round-Trip', pass: dec.version === 9 });
+    } catch (e) { results.push({ name: 'Exception', pass: false, detail: e.message }); }
+    finally { state = JSON.parse(backup); if (window.ATM_UI) ATM_UI.markDirty(); }
+    return results;
+  }
+
+  function loop() {
+    const now = Date.now(), dt = Math.min(2, (now - lastFrame) / 1000); lastFrame = now;
+    if (dt > 0) simulateStep(dt);
+    if (window.ATM_UI) ATM_UI.tick(now);
+    if (now - lastSave > 15000) { saveGame(false); lastSave = now; }
+    requestAnimationFrame(loop);
+  }
+
+  function init() {
+    loadGame(); if (window.ATM_UI) ATM_UI.init();
+    document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(false); });
+    window.addEventListener('beforeunload', () => saveGame(false));
+    lastFrame = Date.now(); requestAnimationFrame(loop);
+  }
+
+  return {
+    registerChapter, init, fmt, fmtETA, res, getCap, hasCost, isUnlocked,
+    getBulkMachineCost, getMaxAffordable, getSalvageRefund, salvageMachine,
+    doAction, buyMachine, togglePause, buyUpgrade, isQuestReady, claimQuest,
+    getMobFarmStats, getBossDPS, getMobFarmUpgradeCost, buyMobFarmUpgrade, startGateway,
+    getHnnTier, toggleHnnModel, spliceBeeGene, setFissionBurn, repairOccultismMiner,
+    chargeForgeEssence, runForgeRitual, triggerParadoxDupe, startRaid, toggleRaidRepeat,
+    craftStarComponent, forgeAtmStar,
+    addAe2Queue, clearAe2Queue, applyTimeBoost,
+    setMeshMode: (m) => { state.systems.meshMode = m; saveGame(false); if (window.ATM_UI) ATM_UI.markDirty(); },
+    setCreateRPM: (r) => { state.systems.createRPM = r; saveGame(false); if (window.ATM_UI) ATM_UI.markDirty(); },
+    saveGame, exportBase64, importBase64, hardReset, runSelfTest,
+    timeWarp: (sec) => runOfflineSimulation(sec, true),
+    getState: () => state, getRegistry: () => registry, getRates: () => netRates,
+    getTelemetry: () => machineTelemetry, getKinetic: () => kineticInfo,
+    getFE: () => feInfo, getAE2: () => ae2Info, getPNC: () => pncInfo,
+    GATEWAYS, HNN_MODELS, RAIDS, STAR_COMPONENTS
+  };
+})();
