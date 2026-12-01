@@ -427,3 +427,75 @@ html, body {
   color: #09101a;
   border-color: var(--accent);
 }
+.cost-tag.over-cap {
+  color: var(--gold);
+  border-color: rgba(227, 179, 65, 0.65);
+  background: rgba(227, 179, 65, 0.12);
+}
+/* v13: Pinned Goal Tracker, Flow Bottlenecks & Apotheosis Gem Loadout */
+.pin-bar {
+  flex: 0 0 auto;
+  background: #141a29;
+  border-bottom: 1px solid rgba(88, 166, 255, 0.45);
+  padding: 6px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 0.74rem;
+}
+.pin-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+.pin-eta {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+.pin-eta.ready { color: var(--green); }
+.pin-eta.stalled { color: var(--gold); }
+.pin-btn {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  border-radius: 5px;
+  padding: 2px 6px;
+  font-size: 0.7rem;
+  cursor: pointer;
+}
+.pin-btn.pinned {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: rgba(88, 166, 255, 0.16);
+}
+.bn-panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.bn-panel.has-issues {
+  border-color: rgba(248, 81, 73, 0.55);
+}
+.gem-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+.gem-slot {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 7px 8px;
+  font-size: 0.74rem;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  cursor: pointer;
+}
+.gem-slot:hover { border-color: var(--accent); }

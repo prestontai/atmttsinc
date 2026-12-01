@@ -1,6 +1,6 @@
 window.ATM = (function () {
-  const SAVE_KEY = 'atm_tts_inc_v10';
-  const LEGACY_KEYS = ['atm_tts_inc_v9', 'atm_tts_inc_v8', 'atm_tts_inc_v7', 'atm_tts_inc_v6', 'atm_tts_inc_v5', 'atm_tts_inc_v4', 'atm_tts_inc_v3', 'atm_tts_inc_v2', 'atm_tts_incremental_v1'];
+  const SAVE_KEY = 'atm_tts_inc_v14';
+  const LEGACY_KEYS = ['atm_tts_inc_v13', 'atm_tts_inc_v12', 'atm_tts_inc_v11', 'atm_tts_inc_v10', 'atm_tts_inc_v9', 'atm_tts_inc_v8', 'atm_tts_inc_v7', 'atm_tts_inc_v6', 'atm_tts_inc_v5', 'atm_tts_inc_v4', 'atm_tts_inc_v3', 'atm_tts_inc_v2', 'atm_tts_incremental_v1'];
   const TEN_DAYS_SEC = 10 * 86400;
 
   const registry = { chapters: [], resources: {}, actions: [], machines: [], upgrades: [], quests: [] };
@@ -39,19 +39,42 @@ window.ATM = (function () {
 
   // Ch 12: Authentic ATM10 Runic Star Altar 8 Components
   const STAR_COMPONENTS = [
-    { id: 'dragon_soul', name: 'Dragon Soul', icon: '🐉', cost: { draconic_dust: 2400, piglich_heart: 60, cataclysm_relic: 24, soul_lava: 250000 } },
-    { id: 'improbable_device', name: 'Improbable Probability Device', icon: '🎲', cost: { antimatter: 90, me_processor: 2500, pcb: 1200, spell_orb: 140 } },
-    { id: 'withers_compass', name: 'Wither\'s Compass', icon: '🧭', cost: { nether_star: 600, echo_shard: 350, insanium: 600, honeycomb: 8000 } },
-    { id: 'philosophers_fuel', name: 'Philosopher\'s Fuel', icon: '⚗️', cost: { polonium: 900, insanium: 700, evil_blood: 600000, ferricore: 500 } },
+    { id: 'dragon_soul', name: 'Dragon Soul', icon: '🐉', cost: { draconic_dust: 2400, piglich_heart: 60, cataclysm_relic: 24, mini_nether_end: 40 } },
+    { id: 'improbable_device', name: 'Improbable Probability Device', icon: '🎲', cost: { antimatter_matrix: 35, me_processor: 2500, pcb: 1200, spell_orb: 140 } },
+    { id: 'withers_compass', name: 'Wither\'s Compass', icon: '🧭', cost: { mini_nether_end: 50, insanium: 600, honeycomb: 8000, soul_lava: 250000 } },
+    { id: 'philosophers_fuel', name: 'Philosopher\'s Fuel', icon: '⚗️', cost: { antimatter_matrix: 30, insanium: 700, evil_blood: 600000, ferricore: 500 } },
     { id: 'nexium_emitter', name: 'Nexium Emitter', icon: '📡', cost: { niotic_crystal: 1800, fluxite: 1200, me_processor: 2000, energized_steel: 3500 } },
     { id: 'oblivion_shard', name: 'Oblivion Shard', icon: '🗡️', cost: { runic_crystal: 24, cataclysm_relic: 30, evil_blood: 500000, iesnium: 900 } },
-    { id: 'pulsating_black_hole', name: 'Pulsating Black Hole', icon: '🕳️', cost: { paradox_cell: 300, spell_orb: 160, pcb: 1000, pink_slime: 500000 } },
-    { id: 'dimensional_seed', name: 'Dimensional Seed', icon: '🌱', cost: { cobble: 2500000, wood: 1000000, obsidian: 80000, allthemodium: 180 } }
+    { id: 'pulsating_black_hole', name: 'Pulsating Black Hole', icon: '🕳️', cost: { paradox_cell: 300, antimatter_matrix: 25, pcb: 1000, pink_slime: 500000 } },
+    { id: 'dimensional_seed', name: 'Dimensional Seed', icon: '🌱', cost: { compressed_3x: 240, mini_nether_end: 30, allthemodium: 180 } }
+  ];
+
+
+  // Apotheosis Gem Loadout (Ch 2–12 Build-Craft)
+  const GEM_RARITIES = [
+    { id: 0, name: 'Common', color: '#94a0b8' },
+    { id: 1, name: 'Rare', color: '#58a6ff' },
+    { id: 2, name: 'Epic', color: '#bc8cff' },
+    { id: 3, name: 'Mythic', color: '#e3b341' }
+  ];
+  const GEM_TYPES = {
+    warlord: { id: 'warlord', name: 'Warlord Gem', icon: '⚔️', stat: 'boss_dps', desc: 'Boss & Gateway DPS', vals: [0.12, 0.28, 0.50, 0.80] },
+    brawling: { id: 'brawling', name: 'Slaughter Gem', icon: '💀', stat: 'mob_farm', desc: 'Mob Farm Spawn & Loot', vals: [0.15, 0.35, 0.65, 1.00] },
+    earth: { id: 'earth', name: 'Earth Gem', icon: '⚙️', stat: 'all_machines', desc: 'All Machine Speed', vals: [0.04, 0.09, 0.16, 0.25] },
+    solar: { id: 'solar', name: 'Solar Gem', icon: '⚡', stat: 'fe_gen', desc: 'FE Power Generation', vals: [0.15, 0.35, 0.65, 1.00] },
+    royal: { id: 'royal', name: 'Royal Gem', icon: '🐝', stat: 'bio_prod', desc: 'Bees & Mystical Ag Speed', vals: [0.15, 0.35, 0.65, 1.00] },
+    vault: { id: 'vault', name: 'Void Vault Gem', icon: '📦', stat: 'cap_bonus', desc: 'Item & Fluid Cap', vals: [0.20, 0.50, 1.00, 1.75] }
+  };
+  const GEM_SLOTS = [
+    { id: 'pickaxe', name: 'Pickaxe / Tool', icon: '⛏️' },
+    { id: 'armor', name: 'Armor Set', icon: '🛡️' },
+    { id: 'masher', name: 'Mob Masher', icon: '💀' },
+    { id: 'core', name: 'Factory Core', icon: '⚙️' }
   ];
 
   function createDefaultState() {
     return {
-      version: 10,
+      version: 14,
       resources: {}, discovered: {}, machines: {}, paused: {}, upgrades: {}, quests: {},
       systems: {
         meshMode: 'balanced',
@@ -63,16 +86,18 @@ window.ATM = (function () {
         fission: { burnRate: 1, scrammed: false, scramReason: '' },
         occultism: { durability: 100, eternalStella: false },
         // Act III Systems
-        forge: { tier: 1, aureal: 0, souls: 0, blood: 0, xp: 0 },
+        forge: { tier: 1, aureal: 0, souls: 0, blood: 0, xp: 0, autoCrystal: false },
         paradox: { instability: 0, lockedSec: 0, targetRes: 'antimatter' },
         raid: { activeId: null, progress: 0, clears: {}, autoRepeat: false },
-        starAltar: { forged: {} } // { componentId: count }
+        starAltar: { forged: {} },
+        apoth: { inv: {}, slots: { pickaxe: null, armor: null, masher: null, core: null } },
+        mi: { ramp: {}, vendingTarget: null }
       },
       qol: { smartVoid: false, ae2Queue: [], timeBottleSec: 0, boosts: {} },
       ui: {
         activeTab: 'actions', resScope: 'KEY', autoView: 'chapter',
         autoModFilter: 'ALL', techModFilter: 'ALL', sysActFilter: 'ALL',
-        hideClaimedQuests: false, autoSearch: '', flowSearch: '', workChapterFilter: 'ALL', autoChapterFilter: 'ALL', techChapterFilter: 'ALL', questChapterFilter: 'ALL', buyMode: 1, collapsed: {}, showDevBar: true
+        hideClaimedQuests: false, autoSearch: '', flowSearch: '', workChapterFilter: 'ALL', autoChapterFilter: 'ALL', techChapterFilter: 'ALL', questChapterFilter: 'ALL', buyMode: 1, collapsed: {}, showDevBar: true, pinnedGoal: null
       },
       stats: { totalPlaySec: 0, clicks: 0, offlineSec: 0, salvaged: 0 },
       lastTick: Date.now()
@@ -145,11 +170,174 @@ window.ATM = (function () {
     return true;
   }
 
+
+  function getGemBonus(statKey) {
+    const slots = (state.systems.apoth && state.systems.apoth.slots) || {};
+    let total = 0;
+    Object.values(slots).forEach(key => {
+      if (!key) return;
+      const [typeId, rarStr] = key.split(':');
+      const g = GEM_TYPES[typeId];
+      if (g && g.stat === statKey) total += g.vals[Number(rarStr)] || 0;
+    });
+    return 1 + total;
+  }
+
+  function awardGem(typeId, rarity) {
+    const k = `${typeId}:${rarity}`;
+    state.systems.apoth.inv[k] = (state.systems.apoth.inv[k] || 0) + 1;
+    return k;
+  }
+
+  function rollGemDrop(minRar, maxRar) {
+    const keys = Object.keys(GEM_TYPES);
+    const typeId = keys[Math.floor(Math.random() * keys.length)];
+    const rar = minRar === maxRar ? minRar : (Math.random() < 0.72 ? minRar : maxRar);
+    awardGem(typeId, rar);
+    return `${GEM_RARITIES[rar].name} ${GEM_TYPES[typeId].icon} ${GEM_TYPES[typeId].name}`;
+  }
+
+  function socketGem(slotId, gemKey) {
+    const ap = state.systems.apoth;
+    if (!ap || !(slotId in ap.slots)) return false;
+    const prev = ap.slots[slotId];
+    if (prev) ap.inv[prev] = (ap.inv[prev] || 0) + 1;
+    if (gemKey) {
+      if ((ap.inv[gemKey] || 0) <= 0) {
+        if (prev) ap.inv[prev]--;
+        return false;
+      }
+      ap.inv[gemKey]--;
+      if (ap.inv[gemKey] <= 0) delete ap.inv[gemKey];
+      ap.slots[slotId] = gemKey;
+    } else {
+      ap.slots[slotId] = null;
+    }
+    saveGame(false); if (window.ATM_UI) ATM_UI.markDirty(); return true;
+  }
+
+  function fuseGem(gemKey) {
+    const ap = state.systems.apoth;
+    const [typeId, rarStr] = gemKey.split(':');
+    const rar = Number(rarStr);
+    if (!GEM_TYPES[typeId] || rar >= 3 || (ap.inv[gemKey] || 0) < 3) return false;
+    ap.inv[gemKey] -= 3;
+    if (ap.inv[gemKey] <= 0) delete ap.inv[gemKey];
+    awardGem(typeId, rar + 1);
+    saveGame(false);
+    if (window.ATM_UI) { ATM_UI.markDirty(); ATM_UI.showToast(`Fused ${GEM_RARITIES[rar + 1].name} ${GEM_TYPES[typeId].name}!`); }
+    return true;
+  }
+
+  function applyGemPreset(typeId) {
+    const ap = state.systems.apoth;
+    if (!ap || !GEM_TYPES[typeId]) return false;
+    // Unsocket all first
+    GEM_SLOTS.forEach(s => {
+      if (ap.slots[s.id]) {
+        ap.inv[ap.slots[s.id]] = (ap.inv[ap.slots[s.id]] || 0) + 1;
+        ap.slots[s.id] = null;
+      }
+    });
+    // Pick highest rarity gems matching typeId, then fallback to Earth/Warlord
+    const order = [typeId, 'earth', 'warlord', 'brawling', 'solar', 'royal', 'vault'];
+    GEM_SLOTS.forEach(s => {
+      for (const tid of order) {
+        for (let r = 3; r >= 0; r--) {
+          const k = `${tid}:${r}`;
+          if ((ap.inv[k] || 0) > 0) {
+            ap.inv[k]--; if (ap.inv[k] <= 0) delete ap.inv[k];
+            ap.slots[s.id] = k;
+            return;
+          }
+        }
+      }
+    });
+    saveGame(false);
+    if (window.ATM_UI) { ATM_UI.markDirty(); ATM_UI.showToast(`Equipped ${GEM_TYPES[typeId].icon} ${GEM_TYPES[typeId].name} Loadout!`); }
+    return true;
+  }
+
+  // Pinned Goal & Bottleneck Scanner Helpers
+
+  function setCreativeVendingTarget(resId) {
+    if ((state.machines.creative_vending || 0) <= 0) return false;
+    if (resId === 'atm_star') return false;
+    state.systems.mi.vendingTarget = resId || null;
+    saveGame(false);
+    if (window.ATM_UI) { ATM_UI.markDirty(); ATM_UI.showToast(resId ? `♾️ Vending: ${registry.resources[resId]?.name || resId}` : 'Vending Cleared'); }
+    return true;
+  }
+
+  function setPinnedGoal(goal) {
+    const cur = state.ui.pinnedGoal;
+    if (goal && cur && cur.type === goal.type && cur.id === goal.id) state.ui.pinnedGoal = null;
+    else state.ui.pinnedGoal = goal || null;
+    saveGame(false); if (window.ATM_UI) ATM_UI.markDirty();
+  }
+
+  function getPinnedGoalStatus() {
+    const g = state.ui.pinnedGoal;
+    if (!g) return null;
+    let name = '', icon = '📌', cost = null, ready = false;
+    if (g.type === 'upgrade') {
+      const u = registry.upgrades.find(x => x.id === g.id);
+      if (!u || state.upgrades[u.id]) { state.ui.pinnedGoal = null; return null; }
+      name = u.name; icon = u.icon; cost = u.cost; ready = hasCost(cost);
+    } else if (g.type === 'starComp') {
+      const c = STAR_COMPONENTS.find(x => x.id === g.id);
+      if (!c) return null;
+      name = c.name; icon = c.icon; cost = c.cost; ready = hasCost(cost);
+    } else if (g.type === 'machine') {
+      const m = registry.machines.find(x => x.id === g.id);
+      if (!m) return null;
+      const mode = state.ui.buyMode, qty = mode === 'max' ? Math.max(1, getMaxAffordable(m)) : mode;
+      name = `${m.name} (+${qty})`; icon = m.icon; cost = getBulkMachineCost(m, qty); ready = hasCost(cost);
+    }
+    if (!cost) return null;
+    const missing = [];
+    let maxEta = 0, stalled = false;
+    Object.entries(cost).forEach(([rid, amt]) => {
+      if (amt <= 0) return;
+      const have = res(rid), cap = getCap(rid), rate = netRates[rid] || 0;
+      if (have < amt) {
+        const def = amt - have;
+        const overCap = amt > cap;
+        const eta = rate > 0.001 ? def / rate : Infinity;
+        if (!isFinite(eta) || overCap) stalled = true;
+        else if (eta > maxEta) maxEta = eta;
+        missing.push({ id: rid, amt, have, def, overCap, eta });
+      }
+    });
+    return { ...g, name, icon, cost, ready, missing, maxEta, stalled };
+  }
+
+  function getTopBottlenecks(limit = 3) {
+    const list = [];
+    registry.machines.forEach(m => {
+      const owned = state.machines[m.id] || 0;
+      if (owned <= 0 || state.paused[m.id]) return;
+      const t = machineTelemetry[m.id];
+      if (t && t.bottleneck && t.eff < 0.99) {
+        list.push({ id: m.id, name: m.name, icon: m.icon, owned, eff: t.eff, bottleneck: t.bottleneck });
+      }
+    });
+    list.sort((a, b) => a.eff - b.eff);
+    return list.slice(0, limit);
+  }
+
   function getMultiplier(tag) {
     let mult = 1;
     registry.upgrades.forEach(u => { if (state.upgrades[u.id] && u.multipliers && u.multipliers[tag]) mult *= u.multipliers[tag]; });
-    if (tag === 'all_machines' && state.systems.forge.tier > 1) {
-      mult *= 1 + (state.systems.forge.tier - 1) * 0.15;
+    if (tag === 'all_machines') {
+      if (state.systems.forge.tier > 1) mult *= 1 + (state.systems.forge.tier - 1) * 0.15;
+      mult *= getGemBonus('all_machines');
+    } else if (tag === 'fe_gen') {
+      mult *= getGemBonus('fe_gen');
+    } else if (tag === 'item_cap' || tag === 'fluid_cap') {
+      mult *= getGemBonus('cap_bonus');
+    } else if (tag === 'boss_dps') {
+      mult *= getGemBonus('boss_dps');
     }
     return mult;
   }
@@ -211,9 +399,10 @@ window.ATM = (function () {
   // --- ACT I & II SYSTEMS ---
   function getMobFarmStats() {
     const mf = state.systems.mobFarm, unlocked = !!state.upgrades.mob_farm_unlock;
-    const spawnRate = unlocked ? (0.35 + mf.dreadfulDirt * 0.45) * (1 + mf.fans * 0.25) : 0;
-    const dps = unlocked ? (12 + mf.masherSharpness * 14) * (1 + mf.fans * 0.15) : 0;
-    const lootMult = 1 + mf.masherLooting * 0.55;
+    const farmGem = getGemBonus('mob_farm');
+    const spawnRate = unlocked ? (0.35 + mf.dreadfulDirt * 0.45) * (1 + mf.fans * 0.25) * farmGem : 0;
+    const dps = unlocked ? (12 + mf.masherSharpness * 14) * (1 + mf.fans * 0.15) * getGemBonus('boss_dps') : 0;
+    const lootMult = (1 + mf.masherLooting * 0.55) * farmGem;
     const skullChance = Math.min(0.45, 0.02 + mf.masherBeheading * 0.06);
     return { unlocked, spawnRate, dps, lootMult, skullChance };
   }
@@ -321,6 +510,12 @@ window.ATM = (function () {
     saveGame(false); if (window.ATM_UI) ATM_UI.markDirty(); return true;
   }
 
+  function toggleForgeAutoCrystal() {
+    if (!state.upgrades.forge_autofeeder) return false;
+    state.systems.forge.autoCrystal = !state.systems.forge.autoCrystal;
+    saveGame(false); if (window.ATM_UI) ATM_UI.markDirty(); return true;
+  }
+
   // 2. Just Dire Things Paradox Machine (Duplicate rare resource using Time Charge + Instability)
   function triggerParadoxDupe(resId) {
     const p = state.systems.paradox;
@@ -401,17 +596,33 @@ window.ATM = (function () {
   function simulateStep(dt) {
     const rates = {}, telemetry = {}, subTel = { mobFarm: {}, hnn: {} };
 
-    // Hephaestus Forge Auto-Feeder (Ch 9 QoL)
+    // Functional Creative Items (Ch 13)
+    if (state.upgrades.creative_fluid_tank) {
+      Object.values(registry.resources).forEach(r => {
+        if (r.type === 'fluid' && state.discovered[r.id]) state.resources[r.id] = getCap(r.id);
+      });
+    }
+    if ((state.machines.creative_vending || 0) > 0 && state.systems.mi.vendingTarget && state.systems.mi.vendingTarget !== 'atm_star') {
+      const vt = state.systems.mi.vendingTarget;
+      state.resources[vt] = getCap(vt);
+      state.discovered[vt] = true;
+    }
+
+    // Hephaestus Forge Auto-Feeder & Auto-Crystal Crafting (Ch 9 QoL)
     if (state.upgrades.forge_autofeeder) {
       const f = state.systems.forge, cap = f.tier * 500, step = 12 * dt;
       if (f.aureal < cap && res('aureal') >= step * 0.5) { state.resources.aureal -= step * 0.5; f.aureal = Math.min(cap, f.aureal + step); }
       if (f.souls < cap && res('mob_essence') >= step * 2) { state.resources.mob_essence -= step * 2; f.souls = Math.min(cap, f.souls + step); }
       if (f.blood < cap && res('evil_blood') >= step * 50) { state.resources.evil_blood -= step * 50; f.blood = Math.min(cap, f.blood + step); }
       if (f.xp < cap && res('liquid_xp') >= step * 50) { state.resources.liquid_xp -= step * 50; f.xp = Math.min(cap, f.xp + step); }
+      if (f.autoCrystal && f.aureal >= 150 && f.souls >= 150 && f.blood >= 150 && f.xp >= 150 && res('runic_crystal') < getCap('runic_crystal') && spendCost(FORGE_CRYSTAL_COST)) {
+        f.aureal -= 150; f.souls -= 150; f.blood -= 150; f.xp -= 150;
+        addRes('runic_crystal', 1);
+      }
     }
 
     if (state.upgrades.jdt_time_bottle || state.upgrades.ars_source_qol) {
-      state.qol.timeBottleSec = Math.min(14400, (state.qol.timeBottleSec || 0) + dt * 1.5);
+      state.qol.timeBottleSec = Math.min(14400, (state.qol.timeBottleSec || 0) + dt * 0.20);
     }
     Object.keys(state.qol.boosts).forEach(mid => { state.qol.boosts[mid] -= dt; if (state.qol.boosts[mid] <= 0) delete state.qol.boosts[mid]; });
 
@@ -471,9 +682,11 @@ window.ATM = (function () {
       if (state.qol.boosts[m.id]) speedMult *= 4;
       if (m.suUse) speedMult *= rpm;
       if (m.isSieve) speedMult *= meshSpeedMod;
-      if (m.isBee) speedMult *= beeGeneMult;
+      if (m.isBee) speedMult *= beeGeneMult * getGemBonus('bio_prod');
+      if (m.mod === 'Mystical Agriculture') speedMult *= getGemBonus('bio_prod');
       if (m.usesPressure) speedMult *= Math.max(0.2, bar / 2.5);
       if (m.isFission) speedMult *= state.systems.fission.burnRate;
+      if (m.miRamp) speedMult *= (1 + 7 * (state.systems.mi.ramp[m.id] || 0));
 
       let eff = 1, bottleneck = null;
       if (m.feUse && feEff < 0.999) { eff = Math.min(eff, feEff); bottleneck = `Low FE (${Math.round(feEff * 100)}%)`; }
@@ -508,6 +721,10 @@ window.ATM = (function () {
           rates[id] = (rates[id] || 0) + gained; prodMap[id] = gained;
         });
       }
+      if (m.miRamp) {
+        const curR = state.systems.mi.ramp[m.id] || 0;
+        state.systems.mi.ramp[m.id] = eff >= 0.95 ? Math.min(1, curR + dt / 900) : Math.max(0, curR - dt * 0.02);
+      }
       telemetry[m.id] = { eff, bottleneck: eff < 0.99 ? bottleneck : null, prod: prodMap, cons: consMap };
     });
 
@@ -529,8 +746,9 @@ window.ATM = (function () {
           else {
             Object.entries(gw.reward).forEach(([id, amt]) => addRes(id, amt));
             gwState.clears[gw.id] = (gwState.clears[gw.id] || 0) + 1;
+            const gDrop = gw.id === 'blaze' ? rollGemDrop(0, 1) : gw.id === 'enderman' ? rollGemDrop(1, 2) : rollGemDrop(2, 3);
             gwState.activeId = null; gwState.wave = 0; gwState.progress = 0;
-            if (window.ATM_UI) { ATM_UI.markDirty(); ATM_UI.showToast(`Cleared ${gw.name}!`); }
+            if (window.ATM_UI) { ATM_UI.markDirty(); ATM_UI.showToast(`Cleared ${gw.name}! +${gDrop}`); }
           }
         }
       }
@@ -544,11 +762,12 @@ window.ATM = (function () {
       if (rState.progress >= rd.hp) {
         Object.entries(rd.reward).forEach(([id, amt]) => addRes(id, amt));
         rState.clears[rd.id] = (rState.clears[rd.id] || 0) + 1;
+        const rDrop = rd.id === 'mining_dim' ? rollGemDrop(1, 2) : rd.id === 'nether_bastion' ? rollGemDrop(2, 2) : rd.id === 'end_highlands' ? rollGemDrop(2, 3) : rollGemDrop(3, 3);
         if (rState.autoRepeat && spendCost(rd.cost)) {
           rState.progress = 0;
         } else {
           rState.activeId = null; rState.progress = 0;
-          if (window.ATM_UI) { ATM_UI.markDirty(); ATM_UI.showToast(`Raid Complete: ${rd.name}!`); }
+          if (window.ATM_UI) { ATM_UI.markDirty(); ATM_UI.showToast(`Raid Complete! +${rDrop}`); }
         }
       }
     }
@@ -657,7 +876,7 @@ window.ATM = (function () {
   function migrateSave(parsed) {
     const base = createDefaultState();
     const merged = {
-      ...base, ...parsed, version: 10,
+      ...base, ...parsed, version: 14,
       resources: { ...(parsed.resources || {}) }, discovered: { ...(parsed.discovered || {}) },
       machines: { ...(parsed.machines || {}) }, paused: { ...(parsed.paused || {}) },
       upgrades: { ...(parsed.upgrades || {}) }, quests: { ...(parsed.quests || {}) },
@@ -672,7 +891,9 @@ window.ATM = (function () {
         forge: { ...base.systems.forge, ...((parsed.systems && parsed.systems.forge) || {}) },
         paradox: { ...base.systems.paradox, ...((parsed.systems && parsed.systems.paradox) || {}) },
         raid: { ...base.systems.raid, ...((parsed.systems && parsed.systems.raid) || {}) },
-        starAltar: { ...base.systems.starAltar, ...((parsed.systems && parsed.systems.starAltar) || {}) }
+        starAltar: { ...base.systems.starAltar, ...((parsed.systems && parsed.systems.starAltar) || {}) },
+        apoth: { inv: { ...((parsed.systems && parsed.systems.apoth && parsed.systems.apoth.inv) || {}) }, slots: { ...base.systems.apoth.slots, ...((parsed.systems && parsed.systems.apoth && parsed.systems.apoth.slots) || {}) } },
+        mi: { ramp: { ...((parsed.systems && parsed.systems.mi && parsed.systems.mi.ramp) || {}) }, vendingTarget: (parsed.systems && parsed.systems.mi && parsed.systems.mi.vendingTarget) || null }
       },
       qol: { ...base.qol, ...(parsed.qol || {}) }, ui: { ...base.ui, ...(parsed.ui || {}) }, stats: { ...base.stats, ...(parsed.stats || {}) }
     };
@@ -696,11 +917,11 @@ window.ATM = (function () {
     const backup = JSON.stringify(state), results = [];
     try {
       state = createDefaultState();
-      results.push({ name: '1. All 12 Chapters Registered', pass: registry.chapters.length === 12 });
+      results.push({ name: '1. All 13 Chapters Registered', pass: registry.chapters.length === 13 });
       doAction('chop_tree');
       results.push({ name: '2. Manual Action + 10d+ ETA', pass: res('wood') === 2 && fmtETA(15 * 86400) === '10d+' });
 
-      state.resources.wood = 500; state.resources.cobble = 500; state.discovered.cobble = true;
+      state.resources.wood = 40; state.resources.cobble = 40; state.discovered.cobble = true;
       buyMachine('cobble_gen');
       const preSalv = res('cobble');
       salvageMachine('cobble_gen', 1);
@@ -714,7 +935,7 @@ window.ATM = (function () {
       simulateStep(1);
       results.push({ name: '5. Create SU Overstress', pass: kineticInfo.overstressed === true });
 
-      state.machines.hnn_sim_chamber = 1; state.systems.hnn.blaze.active = true;
+      state.machines.mek_wind_gen = 4; state.machines.hnn_sim_chamber = 1; state.systems.hnn.blaze.active = true;
       simulateStep(5);
       results.push({ name: '6. HNN Training + Flow Telemetry', pass: res('blaze_rod') > 0 && (subsystemTelemetry.hnn.blaze_rod || 0) > 0 });
 
@@ -740,7 +961,22 @@ window.ATM = (function () {
       state.resources.alloy_vib_atm = 20; state.resources.alloy_uno_atm = 20; state.resources.alloy_uno_vib = 20; state.resources.nether_star = 250;
       forgeAtmStar();
       const dec = JSON.parse(decodeURIComponent(escape(atob(exportBase64()))));
-      results.push({ name: '10. ATM Star + Save v10 Round-Trip', pass: res('atm_star') === 1 && dec.version === 10 });
+      results.push({ name: '10. ATM Star + Save v14 Round-Trip', pass: res('atm_star') === 1 && dec.version === 14 });
+
+      awardGem('earth', 0); awardGem('earth', 0); awardGem('earth', 0);
+      fuseGem('earth:0');
+      socketGem('core', 'earth:1');
+      results.push({ name: '11. Apotheosis Gem Fusion & Socket', pass: state.systems.apoth.slots.core === 'earth:1' && getGemBonus('all_machines') > 1.05 });
+
+      setPinnedGoal({ type: 'upgrade', id: 'wood_crook' });
+      const ps = getPinnedGoalStatus();
+      const bn = getTopBottlenecks(3);
+      results.push({ name: '12. Pinned Goal + Bottleneck Scan', pass: !!ps && Array.isArray(bn) });
+
+      state.upgrades.creative_fluid_tank = true; state.discovered.water = true;
+      state.machines.creative_vending = 1; setCreativeVendingTarget('iron');
+      simulateStep(1);
+      results.push({ name: '13. Creative Fluid & Vending', pass: res('water') === getCap('water') && res('iron') === getCap('iron') });
     } catch (e) { results.push({ name: 'Exception', pass: false, detail: e.message }); }
     finally { state = JSON.parse(backup); if (window.ATM_UI) ATM_UI.markDirty(); }
     return results;
@@ -767,7 +1003,7 @@ window.ATM = (function () {
     doAction, buyMachine, togglePause, buyUpgrade, isQuestReady, claimQuest,
     getMobFarmStats, getBossDPS, getMobFarmUpgradeCost, buyMobFarmUpgrade, startGateway,
     getHnnTier, toggleHnnModel, getBeeGeneCost, spliceBeeGene, setFissionBurn, repairOccultismMiner, OCCULT_REPAIR_COST, ATM_STAR_ALLOY_COST, FORGE_CHARGE_COSTS, FORGE_CRYSTAL_COST,
-    chargeForgeEssence, runForgeRitual, triggerParadoxDupe, startRaid, toggleRaidRepeat,
+    chargeForgeEssence, runForgeRitual, toggleForgeAutoCrystal, triggerParadoxDupe, startRaid, toggleRaidRepeat,
     craftStarComponent, forgeAtmStar,
     addAe2Queue, clearAe2Queue, applyTimeBoost,
     setMeshMode: (m) => { state.systems.meshMode = m; saveGame(false); if (window.ATM_UI) ATM_UI.markDirty(); },
@@ -777,6 +1013,6 @@ window.ATM = (function () {
     getState: () => state, getRegistry: () => registry, getRates: () => netRates,
     getTelemetry: () => machineTelemetry, getSubsystemTelemetry: () => subsystemTelemetry, getKinetic: () => kineticInfo,
     getFE: () => feInfo, getAE2: () => ae2Info, getPNC: () => pncInfo,
-    GATEWAYS, HNN_MODELS, RAIDS, STAR_COMPONENTS
+    getGemBonus, socketGem, fuseGem, applyGemPreset, setCreativeVendingTarget, setPinnedGoal, getPinnedGoalStatus, getTopBottlenecks, GATEWAYS, HNN_MODELS, RAIDS, STAR_COMPONENTS, GEM_TYPES, GEM_RARITIES, GEM_SLOTS
   };
 })();

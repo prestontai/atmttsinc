@@ -41,8 +41,13 @@ window.ATM_UI = (function () {
     let etaLine = 'Steady (0/s)';
     if (rate > 0.001) etaLine = stock >= cap - 0.01 ? 'At Cap (MAX)' : `Full in <strong>${ATM.fmtETA((cap - stock) / rate)}</strong>`;
     else if (rate < -0.001) etaLine = stock <= 0.01 ? 'Empty (0)' : `Drains in <strong>${ATM.fmtETA(stock / Math.abs(rate))}</strong>`;
-    const extra = (neededAmt !== null && neededAmt > stock)
-      ? `<div class="popover-line">Need: <strong>${ATM.fmt(neededAmt - stock)} more</strong> (ETA: ${rate > 0.001 ? ATM.fmtETA((neededAmt - stock) / rate) : '∞'})</div>` : '';
+    let extra = '';
+    if (neededAmt !== null && neededAmt > cap) {
+      extra += `<div class="popover-line" style="color:var(--gold);">⚠️ Exceeds cap (${ATM.fmt(cap)}) — expand Storage/Tanks!</div>`;
+    }
+    if (neededAmt !== null && neededAmt > stock) {
+      extra += `<div class="popover-line">Need: <strong>${ATM.fmt(neededAmt - stock)} more</strong> (ETA: ${rate > 0.001 ? ATM.fmtETA((neededAmt - stock) / rate) : '∞'})</div>`;
+    }
     const pop = $('popover');
     pop.innerHTML = `<div class="popover-head"><div class="popover-title" style="margin:0;">${r.icon} ${r.name} <span class="mod-tag">${r.mod}</span></div><button class="popover-close" id="btn-close-pop">✕</button></div><div class="popover-line">Stock: <strong>${ATM.fmt(stock)} / ${ATM.fmt(cap)}</strong></div><div class="popover-line">Net Rate: <strong>${rate >= 0 ? '+' : ''}${ATM.fmt(rate)}/s</strong></div><div class="popover-line">${etaLine}</div>${extra}`;
     pop.classList.remove('hidden');
@@ -105,6 +110,16 @@ window.ATM_UI = (function () {
     if (hasTiab) tiabEl.textContent = `⏳ ${Math.floor((st.qol.timeBottleSec || 0) / 60)}m`;
 
     const badge = $('chapter-badge'), name = $('chapter-name');
+    if (st.discovered.atm_star) {
+      const hasTank = !!st.upgrades.creative_fluid_tank, hasVend = (st.machines.creative_vending || 0) > 0;
+      const vt = st.systems.mi.vendingTarget;
+      const itemOpts = Object.values(reg.resources).filter(r => r.type !== 'fluid' && r.id !== 'atm_star' && st.discovered[r.id]);
+      const cBody = `
+        <div class="card-desc">💧 <strong>Creative Fluid Tank:</strong> ${hasTank ? '<span style="color:var(--green)">ACTIVE (All fluids locked at MAX)</span>' : 'Unlock in ✨ Tech (Ch. 13)'}</div>
+        ${hasVend ? `<div class="card"><div class="card-desc">♾️ <strong>Creative Vending Target:</strong> ${vt ? reg.resources[vt]?.icon + ' ' + reg.resources[vt]?.name + ' (MAX)' : 'None selected'}</div><select id="creative-vending-select" class="select-input" style="max-width:100%;"><option value="">-- Select Infinite Item --</option>${itemOpts.map(r => `<option value="${r.id}" ${vt === r.id ? 'selected' : ''}>${r.icon} ${r.name} (${r.mod})</option>`).join('')}</select></div>` : `<div class="hint-text">Build a <strong>Creative Vending Upgrade</strong> in ⚙️ Auto (Ch. 13) to lock any non-Star item at infinite MAX!</div>`}
+      `;
+      act3.push(renderAccordion('sys_creative', `♾️ Creative Controls [${hasTank ? '💧' : ''}${hasVend ? '♾️' : 'Locked'}]`, cBody));
+    }
     if (st.upgrades.runic_altar_unlock) { badge.textContent = 'CH 12'; name.textContent = 'The Runic Star Altar'; }
     else if (st.upgrades.act3_unlock) { badge.textContent = 'ACT III'; name.textContent = 'Endgame Convergence (Ch 9–12)'; }
     else if (st.upgrades.sandbox_unlock) { badge.textContent = 'ACT II'; name.textContent = 'Parallel Sandbox (Ch 4–8)'; }
@@ -120,7 +135,9 @@ window.ATM_UI = (function () {
     const reg = ATM.getRegistry();
     return Object.entries(costObj).filter(([, amt]) => amt > 0).map(([id, amt]) => {
       const r = reg.resources[id] || { icon: '', name: id };
-      return `<span class="cost-tag ${ATM.res(id) >= amt ? 'ok' : 'short'}" data-cost-res="${id}" data-cost-amt="${amt}">${r.icon} ${ATM.fmt(amt)} ${r.name}</span>`;
+      const overCap = amt > ATM.getCap(id);
+      const cls = ATM.res(id) >= amt ? 'ok' : (overCap ? 'over-cap' : 'short');
+      return `<span class="cost-tag ${cls}" data-cost-res="${id}" data-cost-amt="${amt}">${r.icon} ${ATM.fmt(amt)}${overCap ? ' (>Cap)' : ''} ${r.name}</span>`;
     }).join('');
   }
 
@@ -137,6 +154,74 @@ window.ATM_UI = (function () {
       const ch = reg.chapters.find(c => c.id === cid);
       return `<button class="ch-pill ${cur === cid ? 'active' : ''}" data-ch-filter="${filterProp}" data-ch-val="${cid}">${cid.toUpperCase()}${ch ? ': ' + ch.name.split(' ')[0] : ''}</button>`;
     }).join('')}</div>`;
+  }
+
+
+  function renderPinBar() {
+    const bar = $('pin-bar');
+    if (!bar) return;
+    const st = ATM.getPinnedGoalStatus();
+    if (!st) { bar.classList.add('hidden'); bar.innerHTML = ''; return; }
+    bar.classList.remove('hidden');
+    const etaText = st.ready ? 'READY!' : (st.stalled ? 'Stalled / >Cap' : `ETA ${ATM.fmtETA(st.maxEta)}`);
+    const etaCls = st.ready ? 'ready' : (st.stalled ? 'stalled' : '');
+    const reg = ATM.getRegistry();
+    const pills = st.missing.length
+      ? st.missing.map(m => {
+          const r = reg.resources[m.id] || { icon: '', name: m.id };
+          return `<span class="cost-tag ${m.overCap ? 'over-cap' : 'short'}" data-cost-res="${m.id}" data-cost-amt="${m.amt}">${r.icon} ${ATM.fmt(m.have)}/${ATM.fmt(m.amt)}${m.overCap ? ' (>Cap)' : ''}</span>`;
+        }).join('')
+      : `<span class="cost-tag ok">All ingredients ready!</span>`;
+    bar.innerHTML = `
+      <div class="pin-head">
+        <span>📌 <strong>${st.icon} ${st.name}</strong></span>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <span class="pin-eta ${etaCls}">${etaText}</span>
+          <button class="mini-btn" id="btn-jump-pin">Go ↗</button>
+          <button class="popover-close" id="btn-unpin-goal">✕</button>
+        </div>
+      </div>
+      <div class="card-costs" style="min-height:0;">${pills}</div>
+    `;
+  }
+
+  function renderBottlenecksHTML() {
+    const bns = ATM.getTopBottlenecks(3);
+    if (!bns.length) {
+      return `<div class="bn-panel"><div class="card-header"><span style="font-weight:700;font-size:0.8rem;">✅ Factory Health</span><span class="pill-tag ok">All active machines 100%</span></div></div>`;
+    }
+    return `<div class="bn-panel has-issues">
+      <div class="card-header"><span style="font-weight:700;font-size:0.8rem;color:var(--danger);">⚠️ Top Bottlenecks (${bns.length})</span><span class="hint-text">Tap to fix</span></div>
+      ${bns.map(b => `<div class="flow-row" data-jump-machine="${b.id}"><span>${b.icon} ${b.name} (x${b.owned})</span><span class="flow-neg">${Math.round(b.eff * 100)}% • ${b.bottleneck} ↗</span></div>`).join('')}
+    </div>`;
+  }
+
+  function formatGemLabel(gemKey) {
+    if (!gemKey) return '<span class="hint-text">Empty Slot — Tap to socket</span>';
+    const [tid, rs] = gemKey.split(':'), r = Number(rs);
+    const g = ATM.GEM_TYPES[tid], rar = ATM.GEM_RARITIES[r];
+    if (!g || !rar) return gemKey;
+    return `<span style="color:${rar.color};font-weight:700;">${g.icon} ${rar.name} ${g.name}</span><span class="hint-text">+${Math.round(g.vals[r] * 100)}% ${g.desc}</span>`;
+  }
+
+  function openGemSlotModal(slotId) {
+    const ap = ATM.getState().systems.apoth;
+    const slot = ATM.GEM_SLOTS.find(s => s.id === slotId);
+    if (!slot || !ap) return;
+    const cur = ap.slots[slotId];
+    const entries = Object.entries(ap.inv).filter(([, c]) => c > 0).sort((a, b) => Number(b[0].split(':')[1]) - Number(a[0].split(':')[1]));
+    let body = cur
+      ? `<div class="card"><div class="card-desc">Currently Socketed:</div>${formatGemLabel(cur)}<button class="action-btn secondary" data-do-socket="${slotId}" data-gem-key="">Unsocket Gem</button></div>`
+      : `<div class="card-desc">Select a gem from your bag to socket into <strong>${slot.icon} ${slot.name}</strong> (swapping is free).</div>`;
+    if (entries.length) {
+      body += entries.map(([k, cnt]) => {
+        const [tid, rs] = k.split(':'), r = Number(rs), g = ATM.GEM_TYPES[tid], rar = ATM.GEM_RARITIES[r];
+        return `<button class="action-btn secondary" style="text-align:left;display:flex;justify-content:space-between;align-items:center;" data-do-socket="${slotId}" data-gem-key="${k}"><span style="color:${rar.color};font-weight:700;">${g.icon} ${rar.name} ${g.name} (+${Math.round(g.vals[r] * 100)}%)</span><span class="pill-tag">x${cnt}</span></button>`;
+      }).join('');
+    } else {
+      body += `<div class="card-desc">No spare gems in bag. Clear <strong>Apothic Gateways</strong> or <strong>Boss Raids</strong> to earn gems!</div>`;
+    }
+    openModal(`${slot.icon} Socket ${slot.name}`, body);
   }
 
   function renderMachineCard(m) {
@@ -160,11 +245,11 @@ window.ATM_UI = (function () {
     if (owned > 0 && (m.produces || m.consumes || m.feGen || m.suGen)) {
       statusBadge = paused ? `<span class="pill-tag warn">Paused</span>`
         : tel.bottleneck ? `<span class="pill-tag err">⚠️ ${tel.bottleneck}</span>`
-        : `<span class="pill-tag ok">${Math.round(tel.eff * 100)}%${boosted ? ' ⏳4x' : ''}</span>`;
+        : `<span class="pill-tag ok">${Math.round(tel.eff * 100)}%${m.miRamp ? ' 🔥' + (1 + 7 * (st.systems.mi.ramp[m.id] || 0)).toFixed(1) + 'x' : ''}${boosted ? ' ⏳4x' : ''}</span>`;
     }
 
     return `<div class="card" id="machine-card-${m.id}">
-      <div class="card-header"><span class="card-title">${m.icon} ${m.name}</span><div class="card-badges"><span class="mod-tag">${m.mod}</span>${statusBadge}<span class="pill-tag" data-owned-machine="${m.id}">x${owned}</span></div></div>
+      <div class="card-header"><span class="card-title">${m.icon} ${m.name}</span><div class="card-badges"><span class="mod-tag">${m.mod}</span>${statusBadge}<span class="pill-tag" data-owned-machine="${m.id}">x${owned}</span><button class="pin-btn ${st.ui.pinnedGoal?.type === 'machine' && st.ui.pinnedGoal?.id === m.id ? 'pinned' : ''}" data-pin-type="machine" data-pin-id="${m.id}" title="Pin Goal">📌</button></div></div>
       <div class="card-desc">${m.desc}</div>
       ${io.length ? `<div class="card-io">${io.join(' • ')}</div>` : ''}
       <div class="card-costs" data-cost-machine="${m.id}">${formatCostsHTML(cost)}</div>
@@ -227,6 +312,24 @@ window.ATM_UI = (function () {
         ? (() => { const gw = ATM.GATEWAYS[gwState.activeId], whp = gw.baseHp * Math.pow(1.45, gwState.wave - 1); return `<div class="card-desc"><strong>${gw.icon} ${gw.name}</strong> — Wave ${gwState.wave}/${gw.waves} (ETA: ${ATM.fmtETA((whp - gwState.progress) / Math.max(1, mfs.dps))})</div><div class="prog-wrap"><div class="prog-fill" id="gw-prog-fill" style="width:${Math.min(100, (gwState.progress / whp) * 100)}%"></div></div>`; })()
         : Object.values(ATM.GATEWAYS).map(gw => `<div class="card"><div class="card-header"><span style="font-weight:700;">${gw.icon} ${gw.name}</span><span class="pill-tag">Clears: ${gwState.clears[gw.id] || 0}</span></div><div class="card-costs" data-cost-gw="${gw.id}">${formatCostsHTML(gw.cost)}</div><button class="action-btn" data-start-gw="${gw.id}" ${ATM.hasCost(gw.cost) ? '' : 'disabled'}>Open Gateway</button></div>`).join('');
       act1.push(renderAccordion('sys_gateways', `🌀 Apothic Gateways [${gwState.activeId ? 'ACTIVE' : 'Idle'}]`, gwBody));
+      const ap = st.systems.apoth;
+      const totalGems = Object.values(ap.inv).reduce((a, b) => a + b, 0) + Object.values(ap.slots).filter(Boolean).length;
+      const fuseable = Object.entries(ap.inv).filter(([k, cnt]) => cnt >= 3 && Number(k.split(':')[1]) < 3);
+      const apothBody = `
+        <div class="card-desc">Earn gems from Gateways &amp; Boss Raids. Swap loadouts freely anytime!</div>
+        <div class="btn-row">
+          <button class="mini-btn" data-gem-preset="warlord">⚔️ DPS Preset</button>
+          <button class="mini-btn" data-gem-preset="earth">⚙️ Speed Preset</button>
+          <button class="mini-btn" data-gem-preset="brawling">💀 Farm Preset</button>
+          <button class="mini-btn" data-gem-preset="vault">📦 Cap Preset</button>
+        </div>
+        <div class="gem-grid">${ATM.GEM_SLOTS.map(s => `<div class="gem-slot" data-open-gem-slot="${s.id}"><strong>${s.icon} ${s.name}</strong>${formatGemLabel(ap.slots[s.id])}</div>`).join('')}</div>
+        ${fuseable.length ? `<div class="card" style="padding:8px;"><strong style="font-size:0.78rem;">✂️ Gem Cutting Table (3x → Next Rarity)</strong><div class="btn-row" style="margin-top:4px;">${fuseable.map(([k, cnt]) => {
+          const [tid, rs] = k.split(':'), r = Number(rs), g = ATM.GEM_TYPES[tid], nr = ATM.GEM_RARITIES[r + 1];
+          return `<button class="action-btn" style="padding:6px;font-size:0.74rem;" data-fuse-gem="${k}">Fuse 3x ${g.icon} → ${nr.name} (${cnt})</button>`;
+        }).join('')}</div></div>` : `<div class="hint-text">Collect 3 identical gems in your bag to fuse them into a higher rarity.</div>`}
+      `;
+      act1.push(renderAccordion('sys_apoth', `💎 Apotheosis Gem Loadout [${totalGems} gems]`, apothBody));
     }
 
     // ACT II
@@ -269,7 +372,7 @@ window.ATM_UI = (function () {
       const canTier = fg.tier < 5 && fg.aureal >= reqTier && fg.souls >= reqTier && fg.blood >= reqTier && fg.xp >= reqTier;
       const ess = [['aureal', '✨', 'Aureal'], ['souls', '👻', 'Souls'], ['blood', '🩸', 'Blood'], ['xp', '🧪', 'XP']];
       act3.push(renderAccordion('sys_forge', `🔨 Hephaestus Forge [Tier ${fg.tier} • +${(fg.tier - 1) * 15}% All]`, `
-        <div class="card-desc">Balance all 4 Essences (hold +100 to fill). ${st.upgrades.forge_autofeeder ? '<strong style="color:var(--green)">🤖 Auto-Feeder Active!</strong>' : ''}</div>
+        <div class="card-header"><span class="card-desc">Balance all 4 Essences (hold +100 to fill). ${st.upgrades.forge_autofeeder ? '<strong style="color:var(--green)">🤖 Auto-Feeder Active</strong>' : ''}</span>${st.upgrades.forge_autofeeder ? `<button class="mini-btn" id="btn-forge-autocrystal">Auto-Craft Crystals: ${fg.autoCrystal ? 'ON' : 'OFF'}</button>` : ''}</div>
         <div class="meter-grid">${ess.map(([k, ic, nm]) => {
           const c = ATM.FORGE_CHARGE_COSTS[k], ok = fg[k] < cap && ATM.hasCost(c);
           return `<div class="meter-box">${ic} ${nm}: <strong data-forge-val="${k}">${Math.floor(fg[k])}/${cap}</strong><div class="card-costs" style="margin:3px 0;" data-cost-fcharge="${k}">${formatCostsHTML(c)}</div><button class="action-btn" style="padding:5px;font-size:0.74rem;" data-forge-charge="${k}" ${ok ? '' : 'disabled'}>+100</button></div>`;
@@ -309,7 +412,7 @@ window.ATM_UI = (function () {
         <div class="card-desc">Assemble all 8 ATM Star Components (hold to craft) + Alloys to forge <strong>The ATM Star</strong>.</div>
         <div class="star-grid">${ATM.STAR_COMPONENTS.map(c => {
           const cnt = forged[c.id] || 0;
-          return `<div class="star-slot ${cnt > 0 ? 'ready' : ''}" data-star-slot="${c.id}"><strong data-star-cnt="${c.id}">${c.icon} ${c.name} (x${cnt})</strong><div class="card-costs" data-cost-scomp="${c.id}">${formatCostsHTML(c.cost)}</div><button class="action-btn" style="padding:6px;font-size:0.76rem;" data-craft-star-comp="${c.id}" ${ATM.hasCost(c.cost) ? '' : 'disabled'}>Craft</button></div>`;
+          return `<div class="star-slot ${cnt > 0 ? 'ready' : ''}" data-star-slot="${c.id}"><div style="display:flex;justify-content:space-between;align-items:center;gap:4px;"><strong data-star-cnt="${c.id}">${c.icon} ${c.name} (x${cnt})</strong><button class="pin-btn ${st.ui.pinnedGoal?.type === 'starComp' && st.ui.pinnedGoal?.id === c.id ? 'pinned' : ''}" data-pin-type="starComp" data-pin-id="${c.id}" title="Pin Goal">📌</button></div><div class="card-costs" data-cost-scomp="${c.id}">${formatCostsHTML(c.cost)}</div><button class="action-btn" style="padding:6px;font-size:0.76rem;" data-craft-star-comp="${c.id}" ${ATM.hasCost(c.cost) ? '' : 'disabled'}>Craft</button></div>`;
         }).join('')}</div>
         <div class="card-costs" style="margin-top:6px;" data-cost-astar="1">${formatCostsHTML(ATM.ATM_STAR_ALLOY_COST)}</div>
         <button class="action-btn claim" id="btn-forge-star" ${canForge ? '' : 'disabled'}>⭐ FORGE THE ATM STAR (${readyCount}/8)</button>
@@ -384,14 +487,14 @@ window.ATM_UI = (function () {
     } else if (tab === 'systems') {
       main.innerHTML = renderSystemsTab();
     } else if (tab === 'flow') {
-      main.innerHTML = `<div class="toolbar"><input id="flow-search-input" class="search-input" type="text" placeholder="Search resource or mod..." value="${st.ui.flowSearch || ''}" /></div><div class="card-desc" style="padding:0 4px;">Tap any row to jump straight to it.</div><div id="flow-list" style="display:flex;flex-direction:column;gap:10px;">${renderFlowListHTML()}</div>`;
+      main.innerHTML = `<div id="flow-bottlenecks">${renderBottlenecksHTML()}</div><div class="toolbar"><input id="flow-search-input" class="search-input" type="text" placeholder="Search resource or mod..." value="${st.ui.flowSearch || ''}" /></div><div class="card-desc" style="padding:0 4px;">Tap any row to jump straight to it.</div><div id="flow-list" style="display:flex;flex-direction:column;gap:10px;">${renderFlowListHTML()}</div>`;
     } else if (tab === 'upgrades') {
       const allAvail = reg.upgrades.filter(u => ATM.isUnlocked(u) && !st.upgrades[u.id]), mods = ['ALL', ...Array.from(new Set(allAvail.map(u => u.mod)))];
       const tf = st.ui.techChapterFilter || 'ALL';
       const avail = allAvail.filter(u => (tf === 'ALL' || u.chapter === tf) && (st.ui.techModFilter === 'ALL' || u.mod === st.ui.techModFilter));
       const bought = reg.upgrades.filter(u => st.upgrades[u.id]);
       let html = renderChapterBar('techChapterFilter', allAvail) + `<div class="toolbar"><span class="hint-text">Filter Tech by Mod:</span><select id="tech-mod-select" class="select-input">${mods.map(md => `<option value="${md}" ${st.ui.techModFilter === md ? 'selected' : ''}>${md}</option>`).join('')}</select></div>`;
-      html += avail.map(u => `<div class="card"><div class="card-header"><span class="card-title">${u.icon} ${u.name}</span><span class="mod-tag">${u.mod}</span></div><div class="card-desc">${u.desc}</div><div class="card-costs" data-cost-upgrade="${u.id}">${formatCostsHTML(u.cost)}</div><button class="action-btn" data-buy-upgrade="${u.id}" ${ATM.hasCost(u.cost) ? '' : 'disabled'}>Craft / Unlock</button></div>`).join('');
+      html += avail.map(u => `<div class="card"><div class="card-header"><span class="card-title">${u.icon} ${u.name}</span><div class="card-badges"><span class="mod-tag">${u.mod}</span><button class="pin-btn ${st.ui.pinnedGoal?.type === 'upgrade' && st.ui.pinnedGoal?.id === u.id ? 'pinned' : ''}" data-pin-type="upgrade" data-pin-id="${u.id}" title="Pin Goal">📌</button></div></div><div class="card-desc">${u.desc}</div><div class="card-costs" data-cost-upgrade="${u.id}">${formatCostsHTML(u.cost)}</div><button class="action-btn" data-buy-upgrade="${u.id}" ${ATM.hasCost(u.cost) ? '' : 'disabled'}>Craft / Unlock</button></div>`).join('');
       if (bought.length) html += renderAccordion('unlocked_tech', `✅ Unlocked Tech (${bought.length})`, `<div class="card-desc">${bought.map(u => `${u.icon} ${u.name}`).join(' • ')}</div>`);
       main.innerHTML = html;
     } else if (tab === 'quests') {
@@ -404,22 +507,24 @@ window.ATM_UI = (function () {
       }).join('');
     } else if (tab === 'settings') {
       main.innerHTML = `
-        <div class="card"><div class="card-title">Save &amp; Backup (v10 • 40–55h Edition)</div>
-          <div class="card-desc">Autosaves every 15s. Backwards-compatible with v1–v9 Base64 saves.</div>
+        <div class="card"><div class="card-title">Save &amp; Backup (v14 • Complete 13 Chapters (MI + Creative))</div>
+          <div class="card-desc">Autosaves every 15s. Backwards-compatible with v1–v14 Base64 saves.</div>
           <button class="action-btn" id="btn-export-b64">📋 Copy Base64 Save</button>
           <button class="action-btn" id="btn-import-b64">📥 Import Save Code</button>
           <button class="action-btn secondary" id="btn-toggle-dev">⏱️ Time-Warp Bar: ${st.ui.showDevBar ? 'ON' : 'OFF'}</button>
-          <button class="action-btn secondary" id="btn-self-test">🧪 Run Self-Test (10 Checks)</button>
+          <button class="action-btn secondary" id="btn-self-test">🧪 Run Self-Test (13 Checks)</button>
           <button class="action-btn danger" id="btn-hard-reset">🗑️ Hard Reset Save</button>
         </div>
         <div class="card"><div class="card-title">Factory Stats</div><div class="card-desc">Playtime: ${ATM.fmt(st.stats.totalPlaySec / 60)} min • Kills: ${ATM.fmt(st.systems.mobFarm.kills)} • Salvaged: ${ATM.fmt(st.stats.salvaged)} • ATM Stars: ${ATM.fmt(ATM.res('atm_star'))} • Quests: ${Object.keys(st.quests).length}/${reg.quests.length}</div></div>
       `;
     }
+    renderPinBar();
     dirty = false;
   }
 
   function updateLiveValues() {
     renderResourceStrip();
+    renderPinBar();
     if (activePopover) renderPopoverContent();
     const st = ATM.getState(), reg = ATM.getRegistry(), tab = st.ui.activeTab;
     $('quest-dot').classList.toggle('hidden', !reg.quests.some(q => ATM.isUnlocked(q) && ATM.isQuestReady(q)));
@@ -489,6 +594,7 @@ window.ATM_UI = (function () {
       }
       if (aStarC) aStarC.innerHTML = formatCostsHTML(ATM.ATM_STAR_ALLOY_COST);
     } else if (tab === 'flow') {
+      const bn = $('flow-bottlenecks'); if (bn) bn.innerHTML = renderBottlenecksHTML();
       const fl = $('flow-list'); if (fl) fl.innerHTML = renderFlowListHTML();
     } else if (tab === 'upgrades') {
       reg.upgrades.filter(u => ATM.isUnlocked(u) && !st.upgrades[u.id]).forEach(u => {
@@ -579,6 +685,21 @@ window.ATM_UI = (function () {
       if (activePopover && !t.closest('.popover')) hidePopover();
 
       if (t.id === 'btn-raid-repeat') { ATM.toggleRaidRepeat(); return; }
+      if (t.id === 'btn-forge-autocrystal') { ATM.toggleForgeAutoCrystal(); return; }
+      if (t.id === 'btn-unpin-goal') { ATM.setPinnedGoal(null); return; }
+      if (t.id === 'btn-jump-pin') {
+        const pg = ATM.getState().ui.pinnedGoal;
+        if (!pg) return;
+        if (pg.type === 'machine') jumpToMachine(pg.id);
+        else if (pg.type === 'upgrade') switchTab('upgrades');
+        else if (pg.type === 'starComp') { ATM.getState().ui.sysActFilter = 'ACT3'; switchTab('systems'); }
+        return;
+      }
+      if (t.closest('[data-pin-type]')) { const el = t.closest('[data-pin-type]'); ATM.setPinnedGoal({ type: el.dataset.pinType, id: el.dataset.pinId }); return; }
+      if (t.closest('[data-open-gem-slot]')) { openGemSlotModal(t.closest('[data-open-gem-slot]').dataset.openGemSlot); return; }
+      if (t.closest('[data-do-socket]')) { const el = t.closest('[data-do-socket]'); ATM.socketGem(el.dataset.doSocket, el.dataset.gemKey || null); closeModal(); return; }
+      if (t.closest('[data-fuse-gem]')) { ATM.fuseGem(t.closest('[data-fuse-gem]').dataset.fuseGem); return; }
+      if (t.closest('[data-gem-preset]')) { ATM.applyGemPreset(t.closest('[data-gem-preset]').dataset.gemPreset); return; }
       if (t.id === 'btn-forge-star') { ATM.forgeAtmStar(); return; }
       if (t.id === 'btn-hide-claimed') { ATM.getState().ui.hideClaimedQuests = !ATM.getState().ui.hideClaimedQuests; markDirty(); return; }
       if (t.id === 'btn-clear-ae2q') { ATM.clearAe2Queue(); return; }
@@ -592,7 +713,7 @@ window.ATM_UI = (function () {
         else openModal('Export Save', `<textarea readonly>${code}</textarea>`);
         return;
       }
-      if (t.id === 'btn-import-b64') { openModal('Import Save', `<p class="card-desc">Paste v1–v10 Base64 save string:</p><textarea id="import-box"></textarea><button class="action-btn claim" id="btn-apply-import">Load Save</button>`); return; }
+      if (t.id === 'btn-import-b64') { openModal('Import Save', `<p class="card-desc">Paste v1–v14 Base64 save string:</p><textarea id="import-box"></textarea><button class="action-btn claim" id="btn-apply-import">Load Save</button>`); return; }
       if (t.id === 'btn-apply-import') { try { ATM.importBase64($('import-box').value); closeModal(); } catch (err) { showToast('Invalid Save Code'); } return; }
       if (t.id === 'btn-toggle-dev') { ATM.getState().ui.showDevBar = !ATM.getState().ui.showDevBar; markDirty(); return; }
       if (t.id === 'btn-self-test') { const res = ATM.runSelfTest(); openModal('🧪 Self-Test Results', res.map(r => `<div>${r.pass ? '✅' : '❌'} <strong>${r.name}</strong> ${r.detail || ''}</div>`).join('')); return; }
@@ -602,6 +723,7 @@ window.ATM_UI = (function () {
     document.addEventListener('change', (e) => {
       if (e.target.id === 'auto-mod-select') { ATM.getState().ui.autoModFilter = e.target.value; markDirty(); }
       if (e.target.id === 'tech-mod-select') { ATM.getState().ui.techModFilter = e.target.value; markDirty(); }
+      if (e.target.id === 'creative-vending-select') { ATM.setCreativeVendingTarget(e.target.value || null); }
     });
     document.addEventListener('input', (e) => {
       if (e.target.id === 'auto-search-input') { ATM.getState().ui.autoSearch = e.target.value; const el = $('auto-list'); if (el) el.innerHTML = renderAutoListHTML(); }

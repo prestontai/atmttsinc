@@ -1,8 +1,8 @@
-const CACHE_NAME = 'atm-tts-v10-ux';
+const CACHE_NAME = 'atm-tts-v14-mi';
 const ASSETS = [
   './', './index.html', './style.css', './engine.js', './ui.js',
   './ch1.js', './ch2.js', './ch3.js', './ch4.js', './ch5.js', './ch6.js',
-  './ch7.js', './ch8.js', './ch9.js', './ch10.js', './ch11.js', './ch12.js',
+  './ch7.js', './ch8.js', './ch9.js', './ch10.js', './ch11.js', './ch12.js', './ch13.js',
   './manifest.json'
 ];
 
