@@ -35,7 +35,7 @@ ATM.registerChapter({
 
   upgrades: [
     { id: 'powah_energizing', icon: '⚡', name: 'Powah Energizing Rods', mod: 'Powah', desc: 'Unlocks the Energizing Orb, Thermo Generators, and FE-powered Basic Scaling machines.', cost: { dielectric_paste: 30, redstone: 60, gold: 24 }, req: { upgrades: ['flux_age_unlock'] } },
-    { id: 'sandbox_unlock', icon: '🌌', name: 'Mid-Game Sandbox Core (Unlocks Ch. 4–7)', mod: 'Powah', desc: 'Unlocks all 5 parallel Act II chapters simultaneously: Ch. 4 (AE2/HNN), Ch. 5 (MA/Bees), Ch. 6 (IF/Pneumatic/JDT), Ch. 7 (Mekanism/Oritech), and Ch. 8 (Ars/Occultism/EvilCraft)!', cost: { energized_steel: 60, blazing_crystal: 24, niotic_crystal: 14, nether_star: 2 }, req: { upgrades: ['powah_energizing'] } }
+    { id: 'sandbox_unlock', icon: '🌌', name: 'Mid-Game Sandbox Core (Unlocks Ch. 4–7)', mod: 'Powah', desc: 'Unlocks all 5 parallel Act II chapters simultaneously: Ch. 4 (AE2/HNN), Ch. 5 (MA/Bees), Ch. 6 (IF/Pneumatic/JDT), Ch. 7 (Mekanism/Oritech), and Ch. 8 (Ars/Occultism/EvilCraft)!', cost: { energized_steel: 140, blazing_crystal: 55, niotic_crystal: 30, nether_star: 4 }, req: { upgrades: ['powah_energizing'] } }
   ],
 
   quests: [

@@ -9,7 +9,7 @@ ATM.registerChapter({
   ],
   machines: [
     { id: 'creative_energy_cube', icon: '♾️', name: 'Creative Energy Cube', mod: 'Mekanism', desc: 'Post-game reward! Infinite-scale power (+500,000 FE/s, zero fuel).', baseCost: { atm_star: 1, antimatter: 20 }, costScale: 1.35, req: { discovered: ['atm_star'] }, feGen: 500000 },
-    { id: 'starry_bee_hive', icon: '🐝', name: 'Starry Bee Simulation Hive', mod: 'Productive Bees', isBee: true, desc: 'Post-game loop: slowly pollinates ATM Star Shards into full ATM Stars toward the 18x ATM Star Block!', baseCost: { atm_star: 1, alloy_vib_atm: 12, alloy_uno_atm: 12, alloy_uno_vib: 12 }, costScale: 1.40, req: { discovered: ['atm_star'] }, consumes: { antimatter: 0.2, piglich_heart: 0.2 }, produces: { atm_star: 0.004 } }
+    { id: 'starry_bee_hive', icon: '🐝', name: 'Starry Bee Simulation Hive', mod: 'Productive Bees', isBee: true, desc: 'Post-game loop: slowly pollinates ATM Star Shards into full ATM Stars toward the 18x ATM Star Block!', baseCost: { atm_star: 1, alloy_vib_atm: 32, alloy_uno_atm: 32, alloy_uno_vib: 32 }, costScale: 1.40, req: { discovered: ['atm_star'] }, consumes: { antimatter: 0.2, piglich_heart: 0.2 }, produces: { atm_star: 0.00055 } }
   ],
   upgrades: [
     { id: 'atm_star_block', icon: '🏆', name: 'The 18x ATM Star Block (100% Pack Completion)', mod: 'All the Mods', desc: 'The ultimate All the Mods 10: To the Sky trophy—forged from 18 ATM Stars!', cost: { atm_star: 18 }, req: { discovered: ['atm_star'] }, multipliers: { all_machines: 10 } }

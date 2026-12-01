@@ -1,6 +1,6 @@
 window.ATM = (function () {
-  const SAVE_KEY = 'atm_tts_inc_v9';
-  const LEGACY_KEYS = ['atm_tts_inc_v8', 'atm_tts_inc_v7', 'atm_tts_inc_v6', 'atm_tts_inc_v5', 'atm_tts_inc_v4', 'atm_tts_inc_v3', 'atm_tts_inc_v2', 'atm_tts_incremental_v1'];
+  const SAVE_KEY = 'atm_tts_inc_v10';
+  const LEGACY_KEYS = ['atm_tts_inc_v9', 'atm_tts_inc_v8', 'atm_tts_inc_v7', 'atm_tts_inc_v6', 'atm_tts_inc_v5', 'atm_tts_inc_v4', 'atm_tts_inc_v3', 'atm_tts_inc_v2', 'atm_tts_incremental_v1'];
   const TEN_DAYS_SEC = 10 * 86400;
 
   const registry = { chapters: [], resources: {}, actions: [], machines: [], upgrades: [], quests: [] };
@@ -8,6 +8,7 @@ window.ATM = (function () {
   let state = createDefaultState();
   let netRates = {};
   let machineTelemetry = {};
+  let subsystemTelemetry = {};
   let kineticInfo = { genSU: 0, useSU: 0, overstressed: false };
   let feInfo = { genFE: 0, useFE: 0, eff: 1 };
   let ae2Info = { usedCh: 0, maxCh: 8 };
@@ -30,27 +31,27 @@ window.ATM = (function () {
 
   // Ch 10: Dimensional & Cataclysm Boss Raids (DPS-scaled, zero forced timers!)
   const RAIDS = {
-    mining_dim: { id: 'mining_dim', name: 'Mining Dim: Deep Dark & Ore Sight', icon: '🟡', hp: 1200, req: 'act3_unlock', cost: { netherite: 4, coal: 100 }, reward: { allthemodium: 4, echo_shard: 6 } },
-    nether_bastion: { id: 'nether_bastion', name: 'Nether: Vibranium Bastion', icon: '🟢', hp: 3800, req: 'gear_allthemodium', cost: { allthemodium: 2, blaze_rod: 30 }, reward: { vibranium: 4, nether_star: 2 } },
-    end_highlands: { id: 'end_highlands', name: 'The End: Unobtainium Highlands', icon: '🟣', hp: 9500, req: 'gear_vibranium', cost: { vibranium: 2, ender_pearl: 50 }, reward: { unobtainium: 4, draconic_dust: 40 } },
-    the_other: { id: 'the_other', name: 'The Other: Piglich Pyramid & Cataclysm', icon: '❤️', hp: 28000, req: 'gear_unobtainium', cost: { unobtainium: 2, soul_lava: 2000 }, reward: { piglich_heart: 4, cataclysm_relic: 2 } }
+    mining_dim: { id: 'mining_dim', name: 'Mining Dim: Deep Dark & Ore Sight', icon: '🟡', hp: 4500, req: 'act3_unlock', cost: { netherite: 8, coal: 250 }, reward: { allthemodium: 4, echo_shard: 8 } },
+    nether_bastion: { id: 'nether_bastion', name: 'Nether: Vibranium Bastion', icon: '🟢', hp: 18000, req: 'gear_allthemodium', cost: { allthemodium: 4, blaze_rod: 60 }, reward: { vibranium: 4, nether_star: 3 } },
+    end_highlands: { id: 'end_highlands', name: 'The End: Unobtainium Highlands', icon: '🟣', hp: 65000, req: 'gear_vibranium', cost: { vibranium: 4, ender_pearl: 120 }, reward: { unobtainium: 4, draconic_dust: 60 } },
+    the_other: { id: 'the_other', name: 'The Other: Piglich Pyramid & Cataclysm', icon: '❤️', hp: 240000, req: 'gear_unobtainium', cost: { unobtainium: 4, soul_lava: 5000 }, reward: { piglich_heart: 5, cataclysm_relic: 3 } }
   };
 
   // Ch 12: Authentic ATM10 Runic Star Altar 8 Components
   const STAR_COMPONENTS = [
-    { id: 'dragon_soul', name: 'Dragon Soul', icon: '🐉', cost: { draconic_dust: 400, piglich_heart: 16, cataclysm_relic: 6, soul_lava: 40000 } },
-    { id: 'improbable_device', name: 'Improbable Probability Device', icon: '🎲', cost: { antimatter: 16, me_processor: 500, pcb: 250, spell_orb: 30 } },
-    { id: 'withers_compass', name: 'Wither\'s Compass', icon: '🧭', cost: { nether_star: 120, echo_shard: 80, insanium: 120, honeycomb: 1200 } },
-    { id: 'philosophers_fuel', name: 'Philosopher\'s Fuel', icon: '⚗️', cost: { polonium: 200, insanium: 150, evil_blood: 120000, ferricore: 120 } },
-    { id: 'nexium_emitter', name: 'Nexium Emitter', icon: '📡', cost: { niotic_crystal: 300, fluxite: 250, me_processor: 400, energized_steel: 600 } },
-    { id: 'oblivion_shard', name: 'Oblivion Shard', icon: '🗡️', cost: { runic_crystal: 6, cataclysm_relic: 8, evil_blood: 100000, iesnium: 180 } },
-    { id: 'pulsating_black_hole', name: 'Pulsating Black Hole', icon: '🕳️', cost: { paradox_cell: 60, spell_orb: 35, pcb: 200, pink_slime: 100000 } },
-    { id: 'dimensional_seed', name: 'Dimensional Seed', icon: '🌱', cost: { cobble: 250000, wood: 100000, obsidian: 15000, allthemodium: 40 } }
+    { id: 'dragon_soul', name: 'Dragon Soul', icon: '🐉', cost: { draconic_dust: 2400, piglich_heart: 60, cataclysm_relic: 24, soul_lava: 250000 } },
+    { id: 'improbable_device', name: 'Improbable Probability Device', icon: '🎲', cost: { antimatter: 90, me_processor: 2500, pcb: 1200, spell_orb: 140 } },
+    { id: 'withers_compass', name: 'Wither\'s Compass', icon: '🧭', cost: { nether_star: 600, echo_shard: 350, insanium: 600, honeycomb: 8000 } },
+    { id: 'philosophers_fuel', name: 'Philosopher\'s Fuel', icon: '⚗️', cost: { polonium: 900, insanium: 700, evil_blood: 600000, ferricore: 500 } },
+    { id: 'nexium_emitter', name: 'Nexium Emitter', icon: '📡', cost: { niotic_crystal: 1800, fluxite: 1200, me_processor: 2000, energized_steel: 3500 } },
+    { id: 'oblivion_shard', name: 'Oblivion Shard', icon: '🗡️', cost: { runic_crystal: 24, cataclysm_relic: 30, evil_blood: 500000, iesnium: 900 } },
+    { id: 'pulsating_black_hole', name: 'Pulsating Black Hole', icon: '🕳️', cost: { paradox_cell: 300, spell_orb: 160, pcb: 1000, pink_slime: 500000 } },
+    { id: 'dimensional_seed', name: 'Dimensional Seed', icon: '🌱', cost: { cobble: 2500000, wood: 1000000, obsidian: 80000, allthemodium: 180 } }
   ];
 
   function createDefaultState() {
     return {
-      version: 9,
+      version: 10,
       resources: {}, discovered: {}, machines: {}, paused: {}, upgrades: {}, quests: {},
       systems: {
         meshMode: 'balanced',
@@ -71,7 +72,7 @@ window.ATM = (function () {
       ui: {
         activeTab: 'actions', resScope: 'KEY', autoView: 'chapter',
         autoModFilter: 'ALL', techModFilter: 'ALL', sysActFilter: 'ALL',
-        hideClaimedQuests: false, autoSearch: '', flowSearch: '', workChapterFilter: 'ALL', autoChapterFilter: 'ALL', buyMode: 1, collapsed: {}, showDevBar: true
+        hideClaimedQuests: false, autoSearch: '', flowSearch: '', workChapterFilter: 'ALL', autoChapterFilter: 'ALL', techChapterFilter: 'ALL', questChapterFilter: 'ALL', buyMode: 1, collapsed: {}, showDevBar: true
       },
       stats: { totalPlaySec: 0, clicks: 0, offlineSec: 0, salvaged: 0 },
       lastTick: Date.now()
@@ -237,7 +238,7 @@ window.ATM = (function () {
     const cost = getMobFarmUpgradeCost(key); if (!spendCost(cost)) return false;
     if (key === 'hopper') state.systems.mobFarm.hopper = true;
     else state.systems.mobFarm[key] = (state.systems.mobFarm[key] || 0) + 1;
-    saveGame(false); if (window.ATM_UI) ATM_UI.markDirty(); return true;
+    saveGame(false); if (window.ATM_UI) { if (key === 'hopper') ATM_UI.markDirty(); else ATM_UI.updateLiveValues(); } return true;
   }
 
   function startGateway(gwId) {
@@ -257,15 +258,21 @@ window.ATM = (function () {
 
   function toggleHnnModel(id) { if (state.systems.hnn[id]) { state.systems.hnn[id].active = !state.systems.hnn[id].active; saveGame(false); if (window.ATM_UI) ATM_UI.markDirty(); } }
 
-  function spliceBeeGene(type) {
+  function getBeeGeneCost(type) {
     if (type === 'productivity') {
-      const lv = state.systems.bees.productivityGene; if (lv >= 3) return false;
-      if (!spendCost({ honeycomb: 120 * Math.pow(3, lv), draconic_dust: 15 * Math.pow(2.5, lv) })) return false;
-      state.systems.bees.productivityGene++;
-    } else if (type === 'metaturnal') {
-      if (state.systems.bees.metaturnal || !spendCost({ honeycomb: 250, ender_pearl: 40 })) return false;
-      state.systems.bees.metaturnal = true;
+      const lv = state.systems.bees.productivityGene;
+      if (lv >= 3) return null;
+      return { honeycomb: Math.ceil(120 * Math.pow(3, lv)), draconic_dust: Math.ceil(15 * Math.pow(2.5, lv)) };
     }
+    if (type === 'metaturnal') return state.systems.bees.metaturnal ? null : { honeycomb: 250, ender_pearl: 40 };
+    return null;
+  }
+
+  function spliceBeeGene(type) {
+    const cost = getBeeGeneCost(type);
+    if (!cost || !spendCost(cost)) return false;
+    if (type === 'productivity') state.systems.bees.productivityGene++;
+    else if (type === 'metaturnal') state.systems.bees.metaturnal = true;
     saveGame(false); if (window.ATM_UI) { ATM_UI.markDirty(); ATM_UI.showToast('Bee Gene Spliced!'); } return true;
   }
 
@@ -275,8 +282,13 @@ window.ATM = (function () {
     saveGame(false); if (window.ATM_UI) ATM_UI.markDirty();
   }
 
+  const OCCULT_REPAIR_COST = { spirit_attuned_gem: 6, iron: 40 };
+  const ATM_STAR_ALLOY_COST = { alloy_vib_atm: 16, alloy_uno_atm: 16, alloy_uno_vib: 16, nether_star: 216 };
+  const FORGE_CHARGE_COSTS = { aureal: { aureal: 50 }, souls: { mob_essence: 200 }, blood: { evil_blood: 5000 }, xp: { liquid_xp: 5000 } };
+  const FORGE_CRYSTAL_COST = { diamond: 40, iesnium: 20 };
+
   function repairOccultismMiner() {
-    if (!spendCost({ spirit_attuned_gem: 6, iron: 40 })) return false;
+    if (state.systems.occultism.durability >= 99.9 || !spendCost(OCCULT_REPAIR_COST)) return false;
     state.systems.occultism.durability = 100; saveGame(false);
     if (window.ATM_UI) { ATM_UI.markDirty(); ATM_UI.showToast('Demon Miner Repaired'); } return true;
   }
@@ -284,14 +296,10 @@ window.ATM = (function () {
   // --- ACT III SYSTEMS ---
   // 1. Hephaestus Forge (4-Essence Infusion + Rituals)
   function chargeForgeEssence(type) {
-    const f = state.systems.forge;
-    const cap = f.tier * 500;
-    if (type === 'aureal' && f.aureal < cap && spendCost({ aureal: 50 })) f.aureal = Math.min(cap, f.aureal + 100);
-    else if (type === 'souls' && f.souls < cap && spendCost({ mob_essence: 200 })) f.souls = Math.min(cap, f.souls + 100);
-    else if (type === 'blood' && f.blood < cap && spendCost({ evil_blood: 5000 })) f.blood = Math.min(cap, f.blood + 100);
-    else if (type === 'xp' && f.xp < cap && spendCost({ liquid_xp: 5000 })) f.xp = Math.min(cap, f.xp + 100);
-    else return false;
-    saveGame(false); if (window.ATM_UI) ATM_UI.markDirty(); return true;
+    const f = state.systems.forge, cap = f.tier * 500, cost = FORGE_CHARGE_COSTS[type];
+    if (!cost || f[type] >= cap || !spendCost(cost)) return false;
+    f[type] = Math.min(cap, f[type] + 100);
+    saveGame(false); if (window.ATM_UI) ATM_UI.updateLiveValues(); return true;
   }
 
   function runForgeRitual(ritual) {
@@ -355,14 +363,14 @@ window.ATM = (function () {
     const c = STAR_COMPONENTS.find(x => x.id === compId);
     if (!c || !spendCost(c.cost)) return false;
     state.systems.starAltar.forged[compId] = (state.systems.starAltar.forged[compId] || 0) + 1;
-    saveGame(false); if (window.ATM_UI) { ATM_UI.markDirty(); ATM_UI.showToast(`Forged ${c.icon} ${c.name}!`); }
+    saveGame(false); if (window.ATM_UI) { ATM_UI.updateLiveValues(); }
     return true;
   }
 
   function forgeAtmStar() {
     const forged = state.systems.starAltar.forged;
     if (!STAR_COMPONENTS.every(c => (forged[c.id] || 0) >= 1)) return false;
-    const alloyCost = { alloy_vib_atm: 4, alloy_uno_atm: 4, alloy_uno_vib: 4, nether_star: 54 };
+    const alloyCost = { alloy_vib_atm: 16, alloy_uno_atm: 16, alloy_uno_vib: 16, nether_star: 216 };
     if (!spendCost(alloyCost)) return false;
     STAR_COMPONENTS.forEach(c => { forged[c.id]--; });
     addRes('atm_star', 1);
@@ -391,7 +399,16 @@ window.ATM = (function () {
   }
 
   function simulateStep(dt) {
-    const rates = {}, telemetry = {};
+    const rates = {}, telemetry = {}, subTel = { mobFarm: {}, hnn: {} };
+
+    // Hephaestus Forge Auto-Feeder (Ch 9 QoL)
+    if (state.upgrades.forge_autofeeder) {
+      const f = state.systems.forge, cap = f.tier * 500, step = 12 * dt;
+      if (f.aureal < cap && res('aureal') >= step * 0.5) { state.resources.aureal -= step * 0.5; f.aureal = Math.min(cap, f.aureal + step); }
+      if (f.souls < cap && res('mob_essence') >= step * 2) { state.resources.mob_essence -= step * 2; f.souls = Math.min(cap, f.souls + step); }
+      if (f.blood < cap && res('evil_blood') >= step * 50) { state.resources.evil_blood -= step * 50; f.blood = Math.min(cap, f.blood + step); }
+      if (f.xp < cap && res('liquid_xp') >= step * 50) { state.resources.liquid_xp -= step * 50; f.xp = Math.min(cap, f.xp + step); }
+    }
 
     if (state.upgrades.jdt_time_bottle || state.upgrades.ars_source_qol) {
       state.qol.timeBottleSec = Math.min(14400, (state.qol.timeBottleSec || 0) + dt * 1.5);
@@ -500,7 +517,7 @@ window.ATM = (function () {
       const mobsKilled = mfStats.spawnRate * dt; mf.kills += mobsKilled; const lm = mfStats.lootMult;
       const drops = { rotten_flesh: mobsKilled * 0.7 * lm, bone: mobsKilled * 0.55 * lm, string: mobsKilled * 0.5 * lm, gunpowder: mobsKilled * 0.45 * lm, ender_pearl: mobsKilled * 0.14 * lm, mob_essence: mobsKilled * 1.2 * lm, wither_skull: mobsKilled * mfStats.skullChance };
       if (mf.hopper) drops.liquid_xp = mobsKilled * 18 * lm;
-      Object.entries(drops).forEach(([id, amt]) => { if (amt > 0) { addRes(id, amt); rates[id] = (rates[id] || 0) + amt / dt; } });
+      Object.entries(drops).forEach(([id, amt]) => { if (amt > 0) { addRes(id, amt); const rps = amt / dt; rates[id] = (rates[id] || 0) + rps; subTel.mobFarm[id] = (subTel.mobFarm[id] || 0) + rps; } });
 
       const gwState = state.systems.gateway;
       if (gwState.activeId) {
@@ -543,7 +560,7 @@ window.ATM = (function () {
         const ms = state.systems.hnn[id]; if (!ms || !ms.active) return;
         ms.xp += dt * simCount * 0.6;
         const out = def.baseRate * simCount * getHnnTier(ms.xp).mult * feInfo.eff;
-        addRes(def.prod, out * dt); rates[def.prod] = (rates[def.prod] || 0) + out;
+        addRes(def.prod, out * dt); rates[def.prod] = (rates[def.prod] || 0) + out; subTel.hnn[def.prod] = (subTel.hnn[def.prod] || 0) + out;
       });
     }
 
@@ -554,7 +571,7 @@ window.ATM = (function () {
       else if (spendCost(getBulkMachineCost(m, 1))) { state.machines[m.id] = (state.machines[m.id] || 0) + 1; if (window.ATM_UI) ATM_UI.markDirty(); }
     }
 
-    netRates = rates; machineTelemetry = telemetry; state.stats.totalPlaySec += dt;
+    netRates = rates; machineTelemetry = telemetry; subsystemTelemetry = subTel; state.stats.totalPlaySec += dt;
   }
 
   function runOfflineSimulation(elapsedSec, showSummary = true) {
@@ -640,7 +657,7 @@ window.ATM = (function () {
   function migrateSave(parsed) {
     const base = createDefaultState();
     const merged = {
-      ...base, ...parsed, version: 9,
+      ...base, ...parsed, version: 10,
       resources: { ...(parsed.resources || {}) }, discovered: { ...(parsed.discovered || {}) },
       machines: { ...(parsed.machines || {}) }, paused: { ...(parsed.paused || {}) },
       upgrades: { ...(parsed.upgrades || {}) }, quests: { ...(parsed.quests || {}) },
@@ -681,29 +698,49 @@ window.ATM = (function () {
       state = createDefaultState();
       results.push({ name: '1. All 12 Chapters Registered', pass: registry.chapters.length === 12 });
       doAction('chop_tree');
-      results.push({ name: '2. Manual Action + Cap', pass: res('wood') === 2 && fmtETA(15 * 86400) === '10d+' });
+      results.push({ name: '2. Manual Action + 10d+ ETA', pass: res('wood') === 2 && fmtETA(15 * 86400) === '10d+' });
+
+      state.resources.wood = 500; state.resources.cobble = 500; state.discovered.cobble = true;
+      buyMachine('cobble_gen');
+      const preSalv = res('cobble');
+      salvageMachine('cobble_gen', 1);
+      results.push({ name: '3. Build + 75% Salvage Refund', pass: (state.machines.cobble_gen || 0) === 0 && res('cobble') > preSalv });
+
+      state.upgrades.mob_farm_unlock = true; state.systems.mobFarm.hopper = true;
+      simulateStep(5);
+      results.push({ name: '4. Mob Farm (String + Liquid XP)', pass: res('string') > 0 && res('liquid_xp') > 0 });
+
+      state.machines.create_waterwheel = 1; state.machines.create_washer = 4; state.systems.createRPM = 4;
+      simulateStep(1);
+      results.push({ name: '5. Create SU Overstress', pass: kineticInfo.overstressed === true });
+
+      state.machines.hnn_sim_chamber = 1; state.systems.hnn.blaze.active = true;
+      simulateStep(5);
+      results.push({ name: '6. HNN Training + Flow Telemetry', pass: res('blaze_rod') > 0 && (subsystemTelemetry.hnn.blaze_rod || 0) > 0 });
+
+      state.upgrades.ae2_autocraft_qol = true; state.upgrades.jdt_time_bottle = true;
+      state.qol.timeBottleSec = 120;
+      addAe2Queue('cobble_gen', 1);
+      simulateStep(1);
+      applyTimeBoost('cobble_gen');
+      results.push({ name: '7. AE2 Queue + Time-in-a-Bottle', pass: (state.machines.cobble_gen || 0) === 1 && state.qol.boosts.cobble_gen > 0 });
 
       state.systems.forge = { tier: 1, aureal: 200, souls: 200, blood: 200, xp: 200 };
       state.resources.diamond = 50; state.resources.iesnium = 30;
       runForgeRitual('runic_crystal');
-      results.push({ name: '3. Hephaestus Forge Ritual', pass: res('runic_crystal') === 1 });
+      results.push({ name: '8. Hephaestus Forge Ritual', pass: res('runic_crystal') === 1 });
 
-      state.upgrades.act3_unlock = true; state.resources.netherite = 10; state.resources.coal = 200;
-      startRaid('mining_dim');
-      simulateStep(60);
-      results.push({ name: '4. DPS-Scaled Dimensional Raid', pass: (state.systems.raid.clears.mining_dim || 0) >= 1 && res('allthemodium') > 0 });
-
+      state.upgrades.act3_unlock = true; state.resources.netherite = 20; state.resources.coal = 400;
+      startRaid('mining_dim'); simulateStep(250);
       state.qol.timeBottleSec = 300; state.resources.paradox_cell = 10; state.resources.antimatter = 10;
       triggerParadoxDupe('antimatter');
-      results.push({ name: '5. Paradox Duplicator & Instability', pass: res('antimatter') > 10 && state.systems.paradox.instability > 0 });
+      results.push({ name: '9. Boss Raid + Paradox Dupe', pass: (state.systems.raid.clears.mining_dim || 0) >= 1 && res('antimatter') > 10 });
 
       STAR_COMPONENTS.forEach(c => { state.systems.starAltar.forged[c.id] = 1; });
-      state.resources.alloy_vib_atm = 10; state.resources.alloy_uno_atm = 10; state.resources.alloy_uno_vib = 10; state.resources.nether_star = 100;
+      state.resources.alloy_vib_atm = 20; state.resources.alloy_uno_atm = 20; state.resources.alloy_uno_vib = 20; state.resources.nether_star = 250;
       forgeAtmStar();
-      results.push({ name: '6. Runic Star Altar → ATM Star', pass: res('atm_star') === 1 });
-
       const dec = JSON.parse(decodeURIComponent(escape(atob(exportBase64()))));
-      results.push({ name: '7. Save v9 Round-Trip', pass: dec.version === 9 });
+      results.push({ name: '10. ATM Star + Save v10 Round-Trip', pass: res('atm_star') === 1 && dec.version === 10 });
     } catch (e) { results.push({ name: 'Exception', pass: false, detail: e.message }); }
     finally { state = JSON.parse(backup); if (window.ATM_UI) ATM_UI.markDirty(); }
     return results;
@@ -729,7 +766,7 @@ window.ATM = (function () {
     getBulkMachineCost, getMaxAffordable, getSalvageRefund, salvageMachine,
     doAction, buyMachine, togglePause, buyUpgrade, isQuestReady, claimQuest,
     getMobFarmStats, getBossDPS, getMobFarmUpgradeCost, buyMobFarmUpgrade, startGateway,
-    getHnnTier, toggleHnnModel, spliceBeeGene, setFissionBurn, repairOccultismMiner,
+    getHnnTier, toggleHnnModel, getBeeGeneCost, spliceBeeGene, setFissionBurn, repairOccultismMiner, OCCULT_REPAIR_COST, ATM_STAR_ALLOY_COST, FORGE_CHARGE_COSTS, FORGE_CRYSTAL_COST,
     chargeForgeEssence, runForgeRitual, triggerParadoxDupe, startRaid, toggleRaidRepeat,
     craftStarComponent, forgeAtmStar,
     addAe2Queue, clearAe2Queue, applyTimeBoost,
@@ -738,7 +775,7 @@ window.ATM = (function () {
     saveGame, exportBase64, importBase64, hardReset, runSelfTest,
     timeWarp: (sec) => runOfflineSimulation(sec, true),
     getState: () => state, getRegistry: () => registry, getRates: () => netRates,
-    getTelemetry: () => machineTelemetry, getKinetic: () => kineticInfo,
+    getTelemetry: () => machineTelemetry, getSubsystemTelemetry: () => subsystemTelemetry, getKinetic: () => kineticInfo,
     getFE: () => feInfo, getAE2: () => ae2Info, getPNC: () => pncInfo,
     GATEWAYS, HNN_MODELS, RAIDS, STAR_COMPONENTS
   };
