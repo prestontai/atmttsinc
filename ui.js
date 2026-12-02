@@ -1,6 +1,6 @@
 window.ATM_UI = (function () {
   let dirty = true, lastLiveUpdate = 0, pillNodes = {}, pillScopeSig = '';
-  const tabScrollPositions = {}, tabHistory = [];
+  const tabScrollPositions = {}, chBarScroll = {}, tabHistory = [];
   let holdTimer = null, holdBtn = null, activePopover = null;
 
   const $ = (id) => document.getElementById(id);
@@ -91,7 +91,11 @@ window.ATM_UI = (function () {
 
     const fe = ATM.getFE(), feEl = $('fe-display');
     feEl.classList.toggle('hidden', fe.genFE <= 0 && fe.useFE <= 0);
-    if (fe.genFE > 0 || fe.useFE > 0) { feEl.textContent = `⚡ ${ATM.fmt(fe.genFE - fe.useFE)}/s`; feEl.style.color = fe.genFE >= fe.useFE ? 'var(--gold)' : 'var(--danger)'; }
+    if (fe.genFE > 0 || fe.useFE > 0) {
+      const netFE = fe.genFE - fe.useFE;
+      feEl.classList.toggle('err', netFE < -0.5);
+      feEl.textContent = `⚡ ${netFE >= 0 ? '+' : ''}${ATM.fmt(netFE)}/s`;
+    }
 
     const kin = ATM.getKinetic(), suEl = $('su-pill');
     suEl.classList.toggle('hidden', kin.genSU <= 0 && kin.useSU <= 0);
@@ -110,24 +114,13 @@ window.ATM_UI = (function () {
     if (hasTiab) tiabEl.textContent = `⏳ ${Math.floor((st.qol.timeBottleSec || 0) / 60)}m`;
 
     const badge = $('chapter-badge'), name = $('chapter-name');
-    if (st.discovered.atm_star) {
-      const hasTank = !!st.upgrades.creative_fluid_tank, hasVend = (st.machines.creative_vending || 0) > 0;
-      const vt = st.systems.mi.vendingTarget;
-      const itemOpts = Object.values(reg.resources).filter(r => r.type !== 'fluid' && r.id !== 'atm_star' && st.discovered[r.id]);
-      const cBody = `
-        <div class="card-desc">💧 <strong>Creative Fluid Tank:</strong> ${hasTank ? '<span style="color:var(--green)">ACTIVE (All fluids locked at MAX)</span>' : 'Unlock in ✨ Tech (Ch. 13)'}</div>
-        ${hasVend ? `<div class="card"><div class="card-desc">♾️ <strong>Creative Vending Target:</strong> ${vt ? reg.resources[vt]?.icon + ' ' + reg.resources[vt]?.name + ' (MAX)' : 'None selected'}</div><select id="creative-vending-select" class="select-input" style="max-width:100%;"><option value="">-- Select Infinite Item --</option>${itemOpts.map(r => `<option value="${r.id}" ${vt === r.id ? 'selected' : ''}>${r.icon} ${r.name} (${r.mod})</option>`).join('')}</select></div>` : `<div class="hint-text">Build a <strong>Creative Vending Upgrade</strong> in ⚙️ Auto (Ch. 13) to lock any non-Star item at infinite MAX!</div>`}
-      `;
-      act3.push(renderAccordion('sys_creative', `♾️ Creative Controls [${hasTank ? '💧' : ''}${hasVend ? '♾️' : 'Locked'}]`, cBody));
-    }
-    if (st.upgrades.runic_altar_unlock) { badge.textContent = 'CH 12'; name.textContent = 'The Runic Star Altar'; }
-    else if (st.upgrades.act3_unlock) { badge.textContent = 'ACT III'; name.textContent = 'Endgame Convergence (Ch 9–12)'; }
-    else if (st.upgrades.sandbox_unlock) { badge.textContent = 'ACT II'; name.textContent = 'Parallel Sandbox (Ch 4–8)'; }
-    else {
-      const unlocked = reg.chapters.filter(c => !c.reqUpgrade || st.upgrades[c.reqUpgrade]);
-      const latest = unlocked[unlocked.length - 1] || reg.chapters[0];
-      if (latest) { badge.textContent = latest.id.toUpperCase(); name.textContent = latest.name; }
-    }
+    if (st.discovered.atm_star) { badge.textContent = 'CH 13'; name.textContent = 'MI & Creative'; }
+    else if (st.upgrades.runic_altar_unlock) { badge.textContent = 'CH 12'; name.textContent = 'Star Altar'; }
+    else if (st.upgrades.act3_unlock) { badge.textContent = 'ACT III'; name.textContent = 'Ch 9–11'; }
+    else if (st.upgrades.sandbox_unlock) { badge.textContent = 'ACT II'; name.textContent = 'Ch 4–8'; }
+    else if (st.upgrades.flux_age_unlock) { badge.textContent = 'CH 3'; name.textContent = 'Flux'; }
+    else if (st.upgrades.create_unlock) { badge.textContent = 'CH 2'; name.textContent = 'Kinetics'; }
+    else { badge.textContent = 'CH 1'; name.textContent = 'Void'; }
   }
 
   function formatCostsHTML(costObj) {
@@ -150,7 +143,7 @@ window.ATM_UI = (function () {
     const st = ATM.getState(), reg = ATM.getRegistry(), cur = st.ui[filterProp] || 'ALL';
     const chIds = Array.from(new Set(items.map(x => x.chapter)));
     if (chIds.length <= 1) return '';
-    return `<div class="ch-bar"><button class="ch-pill ${cur === 'ALL' ? 'active' : ''}" data-ch-filter="${filterProp}" data-ch-val="ALL">All Ch</button>${chIds.map(cid => {
+    return `<div class="ch-bar" data-ch-bar="${filterProp}"><button class="ch-pill ${cur === 'ALL' ? 'active' : ''}" data-ch-filter="${filterProp}" data-ch-val="ALL">All Ch</button>${chIds.map(cid => {
       const ch = reg.chapters.find(c => c.id === cid);
       return `<button class="ch-pill ${cur === cid ? 'active' : ''}" data-ch-filter="${filterProp}" data-ch-val="${cid}">${cid.toUpperCase()}${ch ? ': ' + ch.name.split(' ')[0] : ''}</button>`;
     }).join('')}</div>`;
@@ -244,22 +237,24 @@ window.ATM_UI = (function () {
     let statusBadge = '';
     if (owned > 0 && (m.produces || m.consumes || m.feGen || m.suGen)) {
       statusBadge = paused ? `<span class="pill-tag warn">Paused</span>`
+        : tel.full ? `<span class="pill-tag warn">Cap</span>`
         : tel.bottleneck ? `<span class="pill-tag err">⚠️ ${tel.bottleneck}</span>`
         : `<span class="pill-tag ok">${Math.round(tel.eff * 100)}%${m.miRamp ? ' 🔥' + (1 + 7 * (st.systems.mi.ramp[m.id] || 0)).toFixed(1) + 'x' : ''}${boosted ? ' ⏳4x' : ''}</span>`;
     }
+
+    const utilBtns = [];
+    if (st.upgrades.ae2_autocraft_qol) utilBtns.push(`<button class="action-btn secondary" data-ae2-queue="${m.id}" title="AE2 Auto-Build +1">📡+Q</button>`);
+    if ((st.upgrades.jdt_time_bottle || st.upgrades.ars_source_qol) && owned > 0) utilBtns.push(`<button class="action-btn secondary" data-time-boost="${m.id}" ${st.qol.timeBottleSec >= 60 ? '' : 'disabled'}>⏳4x</button>`);
+    if (owned > 0 && (m.produces || m.consumes || m.feGen || m.suGen)) utilBtns.push(`<button class="action-btn secondary" data-pause-machine="${m.id}">${paused ? '▶️ Resume' : '⏸️ Pause'}</button>`);
+    if (owned > 0) utilBtns.push(`<button class="action-btn secondary" data-open-salvage="${m.id}">♻️ Salvage</button>`);
 
     return `<div class="card" id="machine-card-${m.id}">
       <div class="card-header"><span class="card-title">${m.icon} ${m.name}</span><div class="card-badges"><span class="mod-tag">${m.mod}</span>${statusBadge}<span class="pill-tag" data-owned-machine="${m.id}">x${owned}</span><button class="pin-btn ${st.ui.pinnedGoal?.type === 'machine' && st.ui.pinnedGoal?.id === m.id ? 'pinned' : ''}" data-pin-type="machine" data-pin-id="${m.id}" title="Pin Goal">📌</button></div></div>
       <div class="card-desc">${m.desc}</div>
       ${io.length ? `<div class="card-io">${io.join(' • ')}</div>` : ''}
       <div class="card-costs" data-cost-machine="${m.id}">${formatCostsHTML(cost)}</div>
-      <div class="btn-row">
-        <button class="action-btn" data-buy-machine="${m.id}" ${ATM.hasCost(cost) ? '' : 'disabled'}>Build +${qty}</button>
-        ${st.upgrades.ae2_autocraft_qol ? `<button class="action-btn secondary" data-ae2-queue="${m.id}" title="AE2 Auto-Build +1">📡+Q</button>` : ''}
-        ${(st.upgrades.jdt_time_bottle || st.upgrades.ars_source_qol) && owned > 0 ? `<button class="action-btn secondary" data-time-boost="${m.id}" ${st.qol.timeBottleSec >= 60 ? '' : 'disabled'}>⏳4x</button>` : ''}
-        ${owned > 0 && (m.produces || m.consumes || m.feGen || m.suGen) ? `<button class="action-btn secondary" data-pause-machine="${m.id}">${paused ? '▶️' : '⏸️'}</button>` : ''}
-        ${owned > 0 ? `<button class="action-btn secondary" data-open-salvage="${m.id}">♻️</button>` : ''}
-      </div>
+      <div class="btn-row"><button class="action-btn" data-buy-machine="${m.id}" ${ATM.hasCost(cost) ? '' : 'disabled'}>Build +${qty}</button></div>
+      ${utilBtns.length ? `<div class="util-row">${utilBtns.join('')}</div>` : ''}
     </div>`;
   }
 
@@ -339,18 +334,21 @@ window.ATM_UI = (function () {
         : `<div class="card-desc">Tap <strong>📡+Q</strong> on any machine in ⚙️ Auto to auto-build it!</div>`));
     }
     if ((st.machines.hnn_sim_chamber || 0) > 0) {
-      act2.push(renderAccordion('sys_hnn', '🧠 Hostile Neural Networks [Data Models]', Object.values(ATM.HNN_MODELS).map(def => {
+      const hi = ATM.getHnnInfo();
+      const hStatus = hi.activeCount === 0 ? 'Idle' : (hi.bottleneck ? `⚠️ ${hi.bottleneck}` : `${Math.round(hi.eff * 100)}%`);
+      const hHead = `<div class="card-desc">Prediction Matrix upkeep per active model/chamber: <strong>🏺 0.8 Clay/s, 🪙 0.4 Iron/s, 🟨 0.3 Sand/s</strong>.</div>`;
+      act2.push(renderAccordion('sys_hnn', `🧠 Hostile Neural Networks [${hStatus}]`, hHead + Object.values(ATM.HNN_MODELS).map(def => {
         const ms = st.systems.hnn[def.id], tier = ATM.getHnnTier(ms.xp);
         return `<div class="card"><div class="card-header"><span style="font-weight:700;">${def.icon} ${def.name}</span><span class="pill-tag ok">${tier.name} (${tier.mult}x)</span></div><div class="card-desc">XP: ${ATM.fmt(ms.xp)}${tier.next ? ' / ' + tier.next : ' (MAX)'}</div><button class="action-btn ${ms.active ? 'claim' : ''}" data-hnn-toggle="${def.id}">${ms.active ? 'Running' : 'Start Training'}</button></div>`;
       }).join('')));
     }
     if ((st.machines.bee_sim_hive || 0) > 0) {
-      const b = st.systems.bees, gn = ['Normal (1x)', 'High (1.8x)', 'Very High (3.2x)', 'Omega (5.5x)'];
+      const b = st.systems.bees, gn = ['Normal (1x)', 'High (1.35x)', 'Very High (1.75x)', 'Omega (2.25x)'];
       const pCost = ATM.getBeeGeneCost('productivity'), mCost = ATM.getBeeGeneCost('metaturnal');
       act2.push(renderAccordion('sys_bees', `🐝 Productive Bees Gene Splicer [${gn[b.productivityGene]}]`, `
         <div class="card"><div class="card-header"><span style="font-weight:700;">Productivity Gene (${gn[b.productivityGene]})</span></div>
         ${pCost ? `<div class="card-costs" data-cost-bee="productivity">${formatCostsHTML(pCost)}</div><button class="action-btn" data-bee-gene="productivity" ${ATM.hasCost(pCost) ? '' : 'disabled'}>Splice Productivity</button>` : `<span class="pill-tag ok">✅ Max Omega Gene</span>`}</div>
-        <div class="card"><div class="card-header"><span style="font-weight:700;">Metaturnal Trait (+50%)</span></div>
+        <div class="card"><div class="card-header"><span style="font-weight:700;">Metaturnal Trait (+25%)</span></div>
         ${mCost ? `<div class="card-costs" data-cost-bee="metaturnal">${formatCostsHTML(mCost)}</div><button class="action-btn" data-bee-gene="metaturnal" ${ATM.hasCost(mCost) ? '' : 'disabled'}>Splice Metaturnal</button>` : `<span class="pill-tag ok">✅ Metaturnal Active</span>`}</div>
       `));
     }
@@ -405,6 +403,16 @@ window.ATM_UI = (function () {
         : Object.values(ATM.RAIDS).filter(rd => !rd.req || st.upgrades[rd.req]).map(rd => `<div class="card"><div class="card-header"><span style="font-weight:700;">${rd.icon} ${rd.name}</span><span class="pill-tag">Clears: ${rs.clears[rd.id] || 0}</span></div><div class="card-costs" data-cost-raid="${rd.id}">${formatCostsHTML(rd.cost)}</div><button class="action-btn" data-start-raid="${rd.id}" ${ATM.hasCost(rd.cost) ? '' : 'disabled'}>Launch Raid (${ATM.fmtETA(rd.hp / Math.max(1, dps))})</button></div>`).join('');
       act3.push(renderAccordion('sys_raids', `⚔️ Dimensional Boss Raids [${rs.activeId ? 'IN COMBAT' : ATM.fmt(dps) + ' DPS'}]`, raidBody));
     }
+    if (st.discovered.atm_star) {
+      const hasTank = !!st.upgrades.creative_fluid_tank, hasVend = (st.machines.creative_vending || 0) > 0;
+      const vt = st.systems.mi.vendingTarget;
+      const itemOpts = Object.values(reg.resources).filter(r => r.type !== 'fluid' && r.id !== 'atm_star' && st.discovered[r.id]);
+      const cBody = `
+        <div class="card-desc">💧 <strong>Creative Fluid Tank:</strong> ${hasTank ? '<span style="color:var(--green)">ACTIVE (All fluids locked at MAX)</span>' : 'Unlock in ✨ Tech (Ch. 13)'}</div>
+        ${hasVend ? `<div class="card"><div class="card-desc">♾️ <strong>Creative Vending Target:</strong> ${vt ? reg.resources[vt]?.icon + ' ' + reg.resources[vt]?.name + ' (MAX)' : 'None selected'}</div><select id="creative-vending-select" class="select-input" style="max-width:100%;"><option value="">-- Select Infinite Item --</option>${itemOpts.map(r => `<option value="${r.id}" ${vt === r.id ? 'selected' : ''}>${r.icon} ${r.name} (${r.mod})</option>`).join('')}</select></div>` : `<div class="hint-text">Build a <strong>Creative Vending Upgrade</strong> in ⚙️ Auto (Ch. 13) to lock any non-Star item at infinite MAX!</div>`}
+      `;
+      act3.push(renderAccordion('sys_creative', `♾️ Creative Controls [${hasTank ? '💧' : ''}${hasVend ? '♾️' : 'Locked'}]`, cBody));
+    }
     if (st.upgrades.runic_altar_unlock) {
       const forged = st.systems.starAltar.forged, readyCount = ATM.STAR_COMPONENTS.filter(c => (forged[c.id] || 0) >= 1).length;
       const canForge = readyCount === ATM.STAR_COMPONENTS.length && ATM.hasCost(ATM.ATM_STAR_ALLOY_COST);
@@ -452,9 +460,14 @@ window.ATM_UI = (function () {
   function renderFlowListHTML() {
     const st = ATM.getState(), reg = ATM.getRegistry(), tel = ATM.getTelemetry(), subTel = ATM.getSubsystemTelemetry(), rates = ATM.getRates();
     const q = (st.ui.flowSearch || '').toLowerCase().trim();
-    const cards = Object.values(reg.resources).filter(r =>
-      st.discovered[r.id] && (!q || r.name.toLowerCase().includes(q) || r.mod.toLowerCase().includes(q) || r.id.toLowerCase().includes(q))
-    ).map(r => {
+    const chF = st.ui.flowChapterFilter || 'ALL', modF = st.ui.flowModFilter || 'ALL', signF = st.ui.flowSignFilter || 'ALL';
+    const cards = Object.values(reg.resources).filter(r => {
+      if (!st.discovered[r.id]) return false;
+      if (chF !== 'ALL' && r.chapter !== chF) return false;
+      if (modF !== 'ALL' && r.mod !== modF) return false;
+      if (q && !r.name.toLowerCase().includes(q) && !r.mod.toLowerCase().includes(q) && !r.id.toLowerCase().includes(q)) return false;
+      return true;
+    }).map(r => {
       const rows = [];
       reg.machines.forEach(m => {
         const owned = st.machines[m.id] || 0; if (owned <= 0) return;
@@ -464,15 +477,19 @@ window.ATM_UI = (function () {
       });
       if (subTel.mobFarm?.[r.id] > 0) rows.push(`<div class="flow-row" data-jump-sys="ACT1"><span>💀 Dark-Room Mob Farm (🎛️ Systems)</span><span class="flow-pos">+${ATM.fmt(subTel.mobFarm[r.id])}/s ↗</span></div>`);
       if (subTel.hnn?.[r.id] > 0) rows.push(`<div class="flow-row" data-jump-sys="ACT2"><span>🧠 HNN Simulation Chamber (🎛️ Systems)</span><span class="flow-pos">+${ATM.fmt(subTel.hnn[r.id])}/s ↗</span></div>`);
+      if (subTel.hnnCons?.[r.id] > 0) rows.push(`<div class="flow-row" data-jump-sys="ACT2"><span>🧠 HNN Prediction Matrix Upkeep</span><span class="flow-neg">-${ATM.fmt(subTel.hnnCons[r.id])}/s ↗</span></div>`);
       if (!rows.length) return '';
       const net = rates[r.id] || 0;
+      if (signF === 'NEG' && net >= -0.005) return '';
+      if (signF === 'POS' && net <= 0.005) return '';
       return renderAccordion('flow_' + r.id, `${r.icon} ${r.name} — ${ATM.fmt(ATM.res(r.id))}/${ATM.fmt(ATM.getCap(r.id))} (${net >= 0 ? '+' : ''}${ATM.fmt(net)}/s)`, rows.join(''));
     }).filter(Boolean);
-    return cards.length ? cards.join('') : `<div class="card"><div class="card-desc">No matching active resource flows. Build machines in ⚙️ Auto!</div></div>`;
+    return cards.length ? cards.join('') : `<div class="card"><div class="card-desc">No matching active resource flows.</div></div>`;
   }
 
   function renderMain() {
     const st = ATM.getState(), reg = ATM.getRegistry(), main = $('main-content'), tab = st.ui.activeTab;
+    document.querySelectorAll('.ch-bar[data-ch-bar]').forEach(el => { chBarScroll[el.dataset.chBar] = el.scrollLeft; });
     $('dev-bar').classList.toggle('hidden', !st.ui.showDevBar);
     $('quest-dot').classList.toggle('hidden', !reg.quests.some(q => ATM.isUnlocked(q) && ATM.isQuestReady(q)));
 
@@ -482,12 +499,16 @@ window.ATM_UI = (function () {
       main.innerHTML = renderChapterBar('workChapterFilter', unlockedA) + shownA.map(a => `<div class="card"><div class="card-header"><span class="card-title">${a.icon} ${a.name}</span><span class="mod-tag">${a.mod}</span></div><div class="card-desc">${a.desc}</div><div class="card-costs" data-cost-action="${a.id}">${formatCostsHTML(a.cost)}</div><button class="action-btn" data-action="${a.id}" ${ATM.hasCost(a.cost) ? '' : 'disabled'}>${a.btnText || 'Perform'}</button></div>`).join('');
     } else if (tab === 'machines') {
       const allU = reg.machines.filter(ATM.isUnlocked), mods = ['ALL', ...Array.from(new Set(allU.map(m => m.mod)))];
-      const toolbar = `<div class="toolbar"><input id="auto-search-input" class="search-input" type="text" placeholder="Search machine, mod, input/output..." value="${st.ui.autoSearch || ''}" /><select id="auto-mod-select" class="select-input">${mods.map(md => `<option value="${md}" ${st.ui.autoModFilter === md ? 'selected' : ''}>Mod: ${md}</option>`).join('')}</select><div class="seg-group">${[['chapter','By Ch'],['mod','By Mod'],['function','By Func']].map(([v,l]) => `<button class="seg-btn ${st.ui.autoView === v ? 'active' : ''}" data-auto-view="${v}">${l}</button>`).join('')}</div><div class="seg-group">${[[1,'1x'],[5,'5x'],['max','Max']].map(([v,l]) => `<button class="seg-btn ${st.ui.buyMode === v ? 'active' : ''}" data-buy-mode="${v}">${l}</button>`).join('')}</div></div>`;
+      const toolbar = `<div class="toolbar"><div class="search-wrap"><input id="auto-search-input" class="search-input" type="text" placeholder="Search machine, mod, input/output..." value="${st.ui.autoSearch || ''}" /><button class="search-clear ${st.ui.autoSearch ? '' : 'hidden'}" data-clear-search="auto" title="Clear">✕</button></div><select id="auto-mod-select" class="select-input">${mods.map(md => `<option value="${md}" ${st.ui.autoModFilter === md ? 'selected' : ''}>Mod: ${md}</option>`).join('')}</select><div class="seg-group">${[['chapter','By Ch'],['mod','By Mod'],['function','By Func']].map(([v,l]) => `<button class="seg-btn ${st.ui.autoView === v ? 'active' : ''}" data-auto-view="${v}">${l}</button>`).join('')}</div><div class="seg-group">${[[1,'1x'],[5,'5x'],['max','Max']].map(([v,l]) => `<button class="seg-btn ${st.ui.buyMode === v ? 'active' : ''}" data-buy-mode="${v}">${l}</button>`).join('')}</div></div>`;
       main.innerHTML = renderChapterBar('autoChapterFilter', allU) + toolbar + `<div id="auto-list" style="display:flex;flex-direction:column;gap:10px;">${renderAutoListHTML()}</div>`;
     } else if (tab === 'systems') {
       main.innerHTML = renderSystemsTab();
     } else if (tab === 'flow') {
-      main.innerHTML = `<div id="flow-bottlenecks">${renderBottlenecksHTML()}</div><div class="toolbar"><input id="flow-search-input" class="search-input" type="text" placeholder="Search resource or mod..." value="${st.ui.flowSearch || ''}" /></div><div class="card-desc" style="padding:0 4px;">Tap any row to jump straight to it.</div><div id="flow-list" style="display:flex;flex-direction:column;gap:10px;">${renderFlowListHTML()}</div>`;
+      const discRes = Object.values(reg.resources).filter(r => st.discovered[r.id]);
+      const fMods = ['ALL', ...Array.from(new Set(discRes.map(r => r.mod)))];
+      const fSign = st.ui.flowSignFilter || 'ALL';
+      const fBar = `<div class="toolbar"><div class="search-wrap"><input id="flow-search-input" class="search-input" type="text" placeholder="Search resource or mod..." value="${st.ui.flowSearch || ''}" /><button class="search-clear ${st.ui.flowSearch ? '' : 'hidden'}" data-clear-search="flow" title="Clear">✕</button></div><select id="flow-mod-select" class="select-input">${fMods.map(md => `<option value="${md}" ${st.ui.flowModFilter === md ? 'selected' : ''}>Mod: ${md}</option>`).join('')}</select><div class="seg-group">${[['ALL','All'],['NEG','Deficit -'],['POS','Surplus +']].map(([v,l]) => `<button class="seg-btn ${fSign === v ? 'active' : ''}" data-flow-sign="${v}">${l}</button>`).join('')}</div></div>`;
+      main.innerHTML = `<div id="flow-bottlenecks">${renderBottlenecksHTML()}</div>${renderChapterBar('flowChapterFilter', discRes)}${fBar}<div class="card-desc" style="padding:0 4px;">Tap any row to jump straight to it.</div><div id="flow-list" style="display:flex;flex-direction:column;gap:10px;">${renderFlowListHTML()}</div>`;
     } else if (tab === 'upgrades') {
       const allAvail = reg.upgrades.filter(u => ATM.isUnlocked(u) && !st.upgrades[u.id]), mods = ['ALL', ...Array.from(new Set(allAvail.map(u => u.mod)))];
       const tf = st.ui.techChapterFilter || 'ALL';
@@ -507,17 +528,18 @@ window.ATM_UI = (function () {
       }).join('');
     } else if (tab === 'settings') {
       main.innerHTML = `
-        <div class="card"><div class="card-title">Save &amp; Backup (v14 • Complete 13 Chapters (MI + Creative))</div>
-          <div class="card-desc">Autosaves every 15s. Backwards-compatible with v1–v14 Base64 saves.</div>
+        <div class="card"><div class="card-title">Save &amp; Backup (v15 • Economy Overhaul & UX Polish)</div>
+          <div class="card-desc">Autosaves every 15s. Backwards-compatible with v1–v15 Base64 saves.</div>
           <button class="action-btn" id="btn-export-b64">📋 Copy Base64 Save</button>
           <button class="action-btn" id="btn-import-b64">📥 Import Save Code</button>
           <button class="action-btn secondary" id="btn-toggle-dev">⏱️ Time-Warp Bar: ${st.ui.showDevBar ? 'ON' : 'OFF'}</button>
-          <button class="action-btn secondary" id="btn-self-test">🧪 Run Self-Test (13 Checks)</button>
+          <button class="action-btn secondary" id="btn-self-test">🧪 Run Self-Test (14 Checks)</button>
           <button class="action-btn danger" id="btn-hard-reset">🗑️ Hard Reset Save</button>
         </div>
         <div class="card"><div class="card-title">Factory Stats</div><div class="card-desc">Playtime: ${ATM.fmt(st.stats.totalPlaySec / 60)} min • Kills: ${ATM.fmt(st.systems.mobFarm.kills)} • Salvaged: ${ATM.fmt(st.stats.salvaged)} • ATM Stars: ${ATM.fmt(ATM.res('atm_star'))} • Quests: ${Object.keys(st.quests).length}/${reg.quests.length}</div></div>
       `;
     }
+    document.querySelectorAll('.ch-bar[data-ch-bar]').forEach(el => { if (chBarScroll[el.dataset.chBar]) el.scrollLeft = chBarScroll[el.dataset.chBar]; });
     renderPinBar();
     dirty = false;
   }
@@ -677,7 +699,15 @@ window.ATM_UI = (function () {
       if (t.closest('[data-start-raid]')) { ATM.startRaid(t.closest('[data-start-raid]').dataset.startRaid); return; }
       if (t.closest('[data-ae2-queue]')) { ATM.addAe2Queue(t.closest('[data-ae2-queue]').dataset.ae2Queue, 1); return; }
       if (t.closest('[data-time-boost]')) { ATM.applyTimeBoost(t.closest('[data-time-boost]').dataset.timeBoost); return; }
-      if (t.closest('[data-ch-filter]')) { const el = t.closest('[data-ch-filter]'); ATM.getState().ui[el.dataset.chFilter] = el.dataset.chVal; markDirty(); return; }
+      if (t.closest('[data-ch-filter]')) { const el = t.closest('[data-ch-filter]'); const bar = el.closest('.ch-bar'); if (bar) chBarScroll[bar.dataset.chBar] = bar.scrollLeft; ATM.getState().ui[el.dataset.chFilter] = el.dataset.chVal; markDirty(); return; }
+      if (t.closest('[data-flow-sign]')) { ATM.getState().ui.flowSignFilter = t.closest('[data-flow-sign]').dataset.flowSign; markDirty(); return; }
+      if (t.closest('[data-clear-search]')) {
+        const which = t.closest('[data-clear-search]').dataset.clearSearch;
+        if (which === 'auto') { ATM.getState().ui.autoSearch = ''; const inp = $('auto-search-input'); if (inp) { inp.value = ''; inp.focus(); } const el = $('auto-list'); if (el) el.innerHTML = renderAutoListHTML(); }
+        else if (which === 'flow') { ATM.getState().ui.flowSearch = ''; const inp = $('flow-search-input'); if (inp) { inp.value = ''; inp.focus(); } const el = $('flow-list'); if (el) el.innerHTML = renderFlowListHTML(); }
+        t.closest('[data-clear-search]').classList.add('hidden');
+        return;
+      }
       if (t.closest('[data-res-pill]')) { const el = t.closest('[data-res-pill]'); showResourcePopover(el.dataset.resPill, el.getBoundingClientRect(), null); return; }
       if (t.closest('[data-cost-res]')) { const el = t.closest('[data-cost-res]'); showResourcePopover(el.dataset.costRes, el.getBoundingClientRect(), Number(el.dataset.costAmt)); return; }
       if (t.id === 'btn-close-pop') { hidePopover(); return; }
@@ -713,7 +743,7 @@ window.ATM_UI = (function () {
         else openModal('Export Save', `<textarea readonly>${code}</textarea>`);
         return;
       }
-      if (t.id === 'btn-import-b64') { openModal('Import Save', `<p class="card-desc">Paste v1–v14 Base64 save string:</p><textarea id="import-box"></textarea><button class="action-btn claim" id="btn-apply-import">Load Save</button>`); return; }
+      if (t.id === 'btn-import-b64') { openModal('Import Save', `<p class="card-desc">Paste v1–v15 Base64 save string:</p><textarea id="import-box"></textarea><button class="action-btn claim" id="btn-apply-import">Load Save</button>`); return; }
       if (t.id === 'btn-apply-import') { try { ATM.importBase64($('import-box').value); closeModal(); } catch (err) { showToast('Invalid Save Code'); } return; }
       if (t.id === 'btn-toggle-dev') { ATM.getState().ui.showDevBar = !ATM.getState().ui.showDevBar; markDirty(); return; }
       if (t.id === 'btn-self-test') { const res = ATM.runSelfTest(); openModal('🧪 Self-Test Results', res.map(r => `<div>${r.pass ? '✅' : '❌'} <strong>${r.name}</strong> ${r.detail || ''}</div>`).join('')); return; }
@@ -722,12 +752,20 @@ window.ATM_UI = (function () {
 
     document.addEventListener('change', (e) => {
       if (e.target.id === 'auto-mod-select') { ATM.getState().ui.autoModFilter = e.target.value; markDirty(); }
+      if (e.target.id === 'flow-mod-select') { ATM.getState().ui.flowModFilter = e.target.value; markDirty(); }
       if (e.target.id === 'tech-mod-select') { ATM.getState().ui.techModFilter = e.target.value; markDirty(); }
       if (e.target.id === 'creative-vending-select') { ATM.setCreativeVendingTarget(e.target.value || null); }
     });
     document.addEventListener('input', (e) => {
-      if (e.target.id === 'auto-search-input') { ATM.getState().ui.autoSearch = e.target.value; const el = $('auto-list'); if (el) el.innerHTML = renderAutoListHTML(); }
-      else if (e.target.id === 'flow-search-input') { ATM.getState().ui.flowSearch = e.target.value; const el = $('flow-list'); if (el) el.innerHTML = renderFlowListHTML(); }
+      if (e.target.id === 'auto-search-input') {
+        ATM.getState().ui.autoSearch = e.target.value;
+        const clr = document.querySelector('[data-clear-search="auto"]'); if (clr) clr.classList.toggle('hidden', !e.target.value);
+        const el = $('auto-list'); if (el) el.innerHTML = renderAutoListHTML();
+      } else if (e.target.id === 'flow-search-input') {
+        ATM.getState().ui.flowSearch = e.target.value;
+        const clr = document.querySelector('[data-clear-search="flow"]'); if (clr) clr.classList.toggle('hidden', !e.target.value);
+        const el = $('flow-list'); if (el) el.innerHTML = renderFlowListHTML();
+      }
     });
     window.addEventListener('popstate', () => { if (tabHistory.length) switchTab(tabHistory.pop(), false); });
     document.addEventListener('contextmenu', (e) => {

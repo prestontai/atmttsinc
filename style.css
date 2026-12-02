@@ -499,3 +499,53 @@ html, body {
   cursor: pointer;
 }
 .gem-slot:hover { border-color: var(--accent); }
+/* v15: Compact Top Bar, Inline Search Clear, Static Buy Row & Utility Row */
+.top-left {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.top-right {
+  flex: 0 0 auto;
+}
+#chapter-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.86rem;
+}
+.search-wrap {
+  position: relative;
+  flex: 1 1 150px;
+  display: flex;
+  align-items: center;
+}
+.search-wrap .search-input {
+  width: 100%;
+  padding-right: 26px;
+}
+.search-clear {
+  position: absolute;
+  right: 5px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  border-radius: 4px;
+  width: 20px;
+  height: 20px;
+  font-size: 0.68rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+.util-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.util-row .action-btn.secondary {
+  flex: 1 1 auto;
+  padding: 6px 8px;
+  font-size: 0.74rem;
+}

@@ -1,6 +1,6 @@
 window.ATM = (function () {
-  const SAVE_KEY = 'atm_tts_inc_v14';
-  const LEGACY_KEYS = ['atm_tts_inc_v13', 'atm_tts_inc_v12', 'atm_tts_inc_v11', 'atm_tts_inc_v10', 'atm_tts_inc_v9', 'atm_tts_inc_v8', 'atm_tts_inc_v7', 'atm_tts_inc_v6', 'atm_tts_inc_v5', 'atm_tts_inc_v4', 'atm_tts_inc_v3', 'atm_tts_inc_v2', 'atm_tts_incremental_v1'];
+  const SAVE_KEY = 'atm_tts_inc_v15';
+  const LEGACY_KEYS = ['atm_tts_inc_v14', 'atm_tts_inc_v13', 'atm_tts_inc_v12', 'atm_tts_inc_v11', 'atm_tts_inc_v10', 'atm_tts_inc_v9', 'atm_tts_inc_v8', 'atm_tts_inc_v7', 'atm_tts_inc_v6', 'atm_tts_inc_v5', 'atm_tts_inc_v4', 'atm_tts_inc_v3', 'atm_tts_inc_v2', 'atm_tts_incremental_v1'];
   const TEN_DAYS_SEC = 10 * 86400;
 
   const registry = { chapters: [], resources: {}, actions: [], machines: [], upgrades: [], quests: [] };
@@ -13,6 +13,7 @@ window.ATM = (function () {
   let feInfo = { genFE: 0, useFE: 0, eff: 1 };
   let ae2Info = { usedCh: 0, maxCh: 8 };
   let pncInfo = { bar: 0, maxBar: 5.0 };
+  let hnnInfo = { eff: 1, bottleneck: null, activeCount: 0 };
   let lastFrame = Date.now();
   let lastSave = Date.now();
 
@@ -23,11 +24,12 @@ window.ATM = (function () {
   };
 
   const HNN_MODELS = {
-    blaze: { id: 'blaze', name: 'Blaze Data Model', icon: '🔥', prod: 'blaze_rod', baseRate: 0.4 },
-    enderman: { id: 'enderman', name: 'Enderman Data Model', icon: '👁️', prod: 'ender_pearl', baseRate: 0.35 },
-    wither: { id: 'wither', name: 'Wither Data Model', icon: '⭐', prod: 'nether_star', baseRate: 0.05 },
-    warden: { id: 'warden', name: 'Warden Data Model', icon: '💙', prod: 'echo_shard', baseRate: 0.08 }
+    blaze: { id: 'blaze', name: 'Blaze Data Model', icon: '🔥', prod: 'blaze_rod', baseRate: 0.24 },
+    enderman: { id: 'enderman', name: 'Enderman Data Model', icon: '👁️', prod: 'ender_pearl', baseRate: 0.20 },
+    wither: { id: 'wither', name: 'Wither Data Model', icon: '⭐', prod: 'nether_star', baseRate: 0.012 },
+    warden: { id: 'warden', name: 'Warden Data Model', icon: '💙', prod: 'echo_shard', baseRate: 0.018 }
   };
+  const HNN_UPKEEP = { clay: 0.8, iron: 0.4, sand: 0.3 };
 
   // Ch 10: Dimensional & Cataclysm Boss Raids (DPS-scaled, zero forced timers!)
   const RAIDS = {
@@ -58,11 +60,11 @@ window.ATM = (function () {
     { id: 3, name: 'Mythic', color: '#e3b341' }
   ];
   const GEM_TYPES = {
-    warlord: { id: 'warlord', name: 'Warlord Gem', icon: '⚔️', stat: 'boss_dps', desc: 'Boss & Gateway DPS', vals: [0.12, 0.28, 0.50, 0.80] },
-    brawling: { id: 'brawling', name: 'Slaughter Gem', icon: '💀', stat: 'mob_farm', desc: 'Mob Farm Spawn & Loot', vals: [0.15, 0.35, 0.65, 1.00] },
-    earth: { id: 'earth', name: 'Earth Gem', icon: '⚙️', stat: 'all_machines', desc: 'All Machine Speed', vals: [0.04, 0.09, 0.16, 0.25] },
-    solar: { id: 'solar', name: 'Solar Gem', icon: '⚡', stat: 'fe_gen', desc: 'FE Power Generation', vals: [0.15, 0.35, 0.65, 1.00] },
-    royal: { id: 'royal', name: 'Royal Gem', icon: '🐝', stat: 'bio_prod', desc: 'Bees & Mystical Ag Speed', vals: [0.15, 0.35, 0.65, 1.00] },
+    warlord: { id: 'warlord', name: 'Warlord Gem', icon: '⚔️', stat: 'boss_dps', desc: 'Boss & Gateway DPS', vals: [0.10, 0.22, 0.40, 0.65] },
+    brawling: { id: 'brawling', name: 'Slaughter Gem', icon: '💀', stat: 'mob_farm', desc: 'Mob Farm Spawn & Loot', vals: [0.10, 0.22, 0.40, 0.65] },
+    earth: { id: 'earth', name: 'Earth Gem', icon: '⚙️', stat: 'all_machines', desc: 'All Machine Speed', vals: [0.03, 0.06, 0.10, 0.16] },
+    solar: { id: 'solar', name: 'Solar Gem', icon: '⚡', stat: 'fe_gen', desc: 'FE Power Generation', vals: [0.12, 0.25, 0.45, 0.75] },
+    royal: { id: 'royal', name: 'Royal Gem', icon: '🐝', stat: 'bio_prod', desc: 'Bees & Mystical Ag Speed', vals: [0.10, 0.22, 0.40, 0.65] },
     vault: { id: 'vault', name: 'Void Vault Gem', icon: '📦', stat: 'cap_bonus', desc: 'Item & Fluid Cap', vals: [0.20, 0.50, 1.00, 1.75] }
   };
   const GEM_SLOTS = [
@@ -74,7 +76,7 @@ window.ATM = (function () {
 
   function createDefaultState() {
     return {
-      version: 14,
+      version: 15,
       resources: {}, discovered: {}, machines: {}, paused: {}, upgrades: {}, quests: {},
       systems: {
         meshMode: 'balanced',
@@ -96,8 +98,8 @@ window.ATM = (function () {
       qol: { smartVoid: false, ae2Queue: [], timeBottleSec: 0, boosts: {} },
       ui: {
         activeTab: 'actions', resScope: 'KEY', autoView: 'chapter',
-        autoModFilter: 'ALL', techModFilter: 'ALL', sysActFilter: 'ALL',
-        hideClaimedQuests: false, autoSearch: '', flowSearch: '', workChapterFilter: 'ALL', autoChapterFilter: 'ALL', techChapterFilter: 'ALL', questChapterFilter: 'ALL', buyMode: 1, collapsed: {}, showDevBar: true, pinnedGoal: null
+        autoModFilter: 'ALL', flowModFilter: 'ALL', flowSignFilter: 'ALL', techModFilter: 'ALL', sysActFilter: 'ALL',
+        hideClaimedQuests: false, autoSearch: '', flowSearch: '', workChapterFilter: 'ALL', autoChapterFilter: 'ALL', techChapterFilter: 'ALL', questChapterFilter: 'ALL', flowChapterFilter: 'ALL', buyMode: 1, collapsed: {}, showDevBar: true, pinnedGoal: null
       },
       stats: { totalPlaySec: 0, clicks: 0, offlineSec: 0, salvaged: 0 },
       lastTick: Date.now()
@@ -318,7 +320,7 @@ window.ATM = (function () {
       const owned = state.machines[m.id] || 0;
       if (owned <= 0 || state.paused[m.id]) return;
       const t = machineTelemetry[m.id];
-      if (t && t.bottleneck && t.eff < 0.99) {
+      if (t && t.bottleneck && !t.full && t.eff < 0.99) {
         list.push({ id: m.id, name: m.name, icon: m.icon, owned, eff: t.eff, bottleneck: t.bottleneck });
       }
     });
@@ -438,11 +440,11 @@ window.ATM = (function () {
   }
 
   function getHnnTier(xp) {
-    if (xp >= 1800) return { name: 'Self-Aware', mult: 5.0, next: null };
-    if (xp >= 700) return { name: 'Superior', mult: 3.0, next: 1800 };
-    if (xp >= 240) return { name: 'Advanced', mult: 1.8, next: 700 };
-    if (xp >= 60) return { name: 'Basic', mult: 1.0, next: 240 };
-    return { name: 'Faulty', mult: 0.35, next: 60 };
+    if (xp >= 2400) return { name: 'Self-Aware', mult: 3.5, next: null };
+    if (xp >= 1000) return { name: 'Superior', mult: 2.2, next: 2400 };
+    if (xp >= 360) return { name: 'Advanced', mult: 1.4, next: 1000 };
+    if (xp >= 100) return { name: 'Basic', mult: 0.8, next: 360 };
+    return { name: 'Faulty', mult: 0.35, next: 100 };
   }
 
   function toggleHnnModel(id) { if (state.systems.hnn[id]) { state.systems.hnn[id].active = !state.systems.hnn[id].active; saveGame(false); if (window.ATM_UI) ATM_UI.markDirty(); } }
@@ -594,7 +596,7 @@ window.ATM = (function () {
   }
 
   function simulateStep(dt) {
-    const rates = {}, telemetry = {}, subTel = { mobFarm: {}, hnn: {} };
+    const rates = {}, telemetry = {}, subTel = { mobFarm: {}, hnn: {}, hnnCons: {} };
 
     // Functional Creative Items (Ch 13)
     if (state.upgrades.creative_fluid_tank) {
@@ -640,34 +642,36 @@ window.ATM = (function () {
     const overstressed = useSU > genSU && useSU > 0;
     kineticInfo = { genSU, useSU, overstressed };
 
-    // AE2 Channels
+    // AE2 Channels (per active machine copy)
     let maxCh = 8 + (state.upgrades.ae2_controller ? 24 : 0) + (state.upgrades.ae2_p2p ? 64 : 0), usedCh = 0;
-    registry.machines.forEach(m => { if (m.ae2Channels && (state.machines[m.id] || 0) > 0 && !state.paused[m.id]) usedCh += m.ae2Channels; });
+    registry.machines.forEach(m => { const c = state.machines[m.id] || 0; if (m.ae2Channels && c > 0 && !state.paused[m.id]) usedCh += m.ae2Channels * c; });
     ae2Info = { usedCh, maxCh };
 
-    // PneumaticCraft Pressure
-    const compC = state.machines.pnc_compressor || 0;
-    const pncLoad = (state.machines.pnc_assembly || 0) * 1.2;
-    const maxBar = state.upgrades.pnc_high_pressure ? 10.0 : 5.0;
-    const bar = compC > 0 ? Math.min(maxBar, Math.max(0, (compC * 2.5) - pncLoad * 0.4)) : 0;
-    pncInfo = { bar, maxBar };
-
-    // Forge Energy (FE/s)
+    // Forge Energy (FE/s) — Fission SCRAM kills FE & burnRate scales FE
     let genFE = 0, useFE = 0;
     registry.machines.forEach(m => {
       const c = state.machines[m.id] || 0; if (c <= 0 || state.paused[m.id] || !m.feGen) return;
+      if (m.isFission && state.systems.fission.scrammed) return;
+      const burnMult = m.isFission ? state.systems.fission.burnRate : 1;
       let eff = 1;
-      if (m.consumes) Object.entries(m.consumes).forEach(([id, r]) => { const need = r * c * dt; if (need > 0) eff = Math.min(eff, res(id) / need); });
-      genFE += m.feGen * c * Math.max(0, Math.min(1, eff)) * getMultiplier('fe_gen');
+      if (m.consumes) Object.entries(m.consumes).forEach(([id, r]) => { const need = r * c * burnMult * dt; if (need > 0) eff = Math.min(eff, res(id) / need); });
+      genFE += m.feGen * c * burnMult * Math.max(0, Math.min(1, eff)) * getMultiplier('fe_gen');
     });
     registry.machines.forEach(m => { const c = state.machines[m.id] || 0; if (c > 0 && !state.paused[m.id] && m.feUse) useFE += m.feUse * c; });
     const feEff = useFE > 0 ? Math.min(1, genFE / useFE) : 1;
     feInfo = { genFE, useFE, eff: feEff };
 
+    // PneumaticCraft Pressure (scales with active Compressors, Assembly load & FE)
+    const compC = state.paused.pnc_compressor ? 0 : (state.machines.pnc_compressor || 0);
+    const pncLoad = state.paused.pnc_assembly ? 0 : (state.machines.pnc_assembly || 0) * 1.6;
+    const maxBar = state.upgrades.pnc_high_pressure ? 10.0 : 5.0;
+    const bar = compC > 0 ? Math.min(maxBar, Math.max(0, ((compC * 2.5) - pncLoad * 0.65) * feEff)) : 0;
+    pncInfo = { bar, maxBar };
+
     const meshMode = state.systems.meshMode || 'balanced';
     const meshSpeedMod = meshMode === 'efficiency' ? 1.5 : (meshMode === 'fortune' ? 0.75 : 1.0);
     const meshYieldMod = meshMode === 'fortune' ? 1.45 : (meshMode === 'efficiency' ? 0.85 : 1.0);
-    const beeGeneMult = [1.0, 1.8, 3.2, 5.5][state.systems.bees.productivityGene || 0] * (state.systems.bees.metaturnal ? 1.5 : 1.0);
+    const beeGeneMult = [1.0, 1.35, 1.75, 2.25][state.systems.bees.productivityGene || 0] * (state.systems.bees.metaturnal ? 1.25 : 1.0);
 
     // Run Machines
     registry.machines.forEach(m => {
@@ -703,7 +707,8 @@ window.ATM = (function () {
         state.systems.fission.scrammed = true; state.systems.fission.scramReason = bottleneck || 'Low Coolant';
         telemetry[m.id] = { eff: 0, bottleneck: `SCRAM`, prod: {}, cons: {} }; return;
       }
-      if (m.produces && eff > 0 && Object.keys(m.produces).every(id => res(id) >= getCap(id) - 1e-6)) { eff = 0; bottleneck = 'Storage Full'; }
+      const isFull = !!(m.produces && eff > 0 && Object.keys(m.produces).every(id => res(id) >= getCap(id) - 1e-6));
+      if (isFull) { eff = 0; bottleneck = null; }
 
       eff = Math.max(0, Math.min(1, eff));
       const prodMap = {}, consMap = {};
@@ -721,11 +726,11 @@ window.ATM = (function () {
           rates[id] = (rates[id] || 0) + gained; prodMap[id] = gained;
         });
       }
-      if (m.miRamp) {
+      if (m.miRamp && !isFull) {
         const curR = state.systems.mi.ramp[m.id] || 0;
         state.systems.mi.ramp[m.id] = eff >= 0.95 ? Math.min(1, curR + dt / 900) : Math.max(0, curR - dt * 0.02);
       }
-      telemetry[m.id] = { eff, bottleneck: eff < 0.99 ? bottleneck : null, prod: prodMap, cons: consMap };
+      telemetry[m.id] = { eff, full: isFull, bottleneck: (!isFull && eff < 0.99) ? bottleneck : null, prod: prodMap, cons: consMap };
     });
 
     // Mob Farm & Gateways
@@ -772,15 +777,41 @@ window.ATM = (function () {
       }
     }
 
-    // HNN Simulation Chambers
+    // HNN Simulation Chambers (requires Clay, Iron & Sand Prediction Matrices + FE + AE2 Ch)
     const simCount = state.machines.hnn_sim_chamber || 0;
-    if (simCount > 0 && !state.paused.hnn_sim_chamber) {
-      Object.entries(HNN_MODELS).forEach(([id, def]) => {
-        const ms = state.systems.hnn[id]; if (!ms || !ms.active) return;
-        ms.xp += dt * simCount * 0.6;
-        const out = def.baseRate * simCount * getHnnTier(ms.xp).mult * feInfo.eff;
-        addRes(def.prod, out * dt); rates[def.prod] = (rates[def.prod] || 0) + out; subTel.hnn[def.prod] = (subTel.hnn[def.prod] || 0) + out;
-      });
+    const activeHnn = Object.entries(HNN_MODELS).filter(([id]) => state.systems.hnn[id]?.active);
+    if (simCount > 0 && !state.paused.hnn_sim_chamber && activeHnn.length > 0) {
+      let hEff = feEff, hBn = feEff < 0.999 ? `Low FE (${Math.round(feEff * 100)}%)` : null;
+      if (usedCh > maxCh) { hEff = 0; hBn = `AE2 Ch (${usedCh}/${maxCh})`; }
+      else {
+        Object.entries(HNN_UPKEEP).forEach(([rid, rRate]) => {
+          const need = rRate * simCount * activeHnn.length * dt;
+          if (need > 0) {
+            const ratio = res(rid) / need;
+            if (ratio < hEff) { hEff = ratio; hBn = 'Low ' + (registry.resources[rid]?.name || rid); }
+          }
+        });
+      }
+      hEff = Math.max(0, Math.min(1, hEff));
+      hnnInfo = { eff: hEff, bottleneck: hEff < 0.99 ? hBn : null, activeCount: activeHnn.length };
+      if (hEff > 0) {
+        Object.entries(HNN_UPKEEP).forEach(([rid, rRate]) => {
+          const used = rRate * simCount * activeHnn.length * hEff;
+          state.resources[rid] = Math.max(0, res(rid) - used * dt);
+          rates[rid] = (rates[rid] || 0) - used;
+          subTel.hnnCons[rid] = (subTel.hnnCons[rid] || 0) + used;
+        });
+        activeHnn.forEach(([id, def]) => {
+          const ms = state.systems.hnn[id];
+          ms.xp += dt * simCount * 0.18 * hEff;
+          const out = def.baseRate * simCount * getHnnTier(ms.xp).mult * hEff;
+          addRes(def.prod, out * dt);
+          rates[def.prod] = (rates[def.prod] || 0) + out;
+          subTel.hnn[def.prod] = (subTel.hnn[def.prod] || 0) + out;
+        });
+      }
+    } else {
+      hnnInfo = { eff: 1, bottleneck: null, activeCount: activeHnn.length };
     }
 
     // AE2 Auto-Buy Queue
@@ -876,7 +907,7 @@ window.ATM = (function () {
   function migrateSave(parsed) {
     const base = createDefaultState();
     const merged = {
-      ...base, ...parsed, version: 14,
+      ...base, ...parsed, version: 15,
       resources: { ...(parsed.resources || {}) }, discovered: { ...(parsed.discovered || {}) },
       machines: { ...(parsed.machines || {}) }, paused: { ...(parsed.paused || {}) },
       upgrades: { ...(parsed.upgrades || {}) }, quests: { ...(parsed.quests || {}) },
@@ -898,6 +929,9 @@ window.ATM = (function () {
       qol: { ...base.qol, ...(parsed.qol || {}) }, ui: { ...base.ui, ...(parsed.ui || {}) }, stats: { ...base.stats, ...(parsed.stats || {}) }
     };
     Object.keys(merged.resources).forEach(id => { if (merged.resources[id] > 0) merged.discovered[id] = true; });
+    if ((merged.machines.occult_miner || 0) > 0 || (merged.resources.iesnium || 0) > 0) merged.upgrades.occult_ritual_tech = true;
+    if ((merged.machines.ma_infuser || 0) > 0) merged.upgrades.ma_lilypads = true;
+    if ((merged.machines.hnn_sim_chamber || 0) > 0) merged.upgrades.ae2_controller = true;
     return merged;
   }
 
@@ -935,9 +969,10 @@ window.ATM = (function () {
       simulateStep(1);
       results.push({ name: '5. Create SU Overstress', pass: kineticInfo.overstressed === true });
 
-      state.machines.mek_wind_gen = 4; state.machines.hnn_sim_chamber = 1; state.systems.hnn.blaze.active = true;
+      state.machines.mek_wind_gen = 6; state.machines.hnn_sim_chamber = 1; state.systems.hnn.blaze.active = true;
+      state.resources.clay = 40; state.resources.iron = 40; state.resources.sand = 40;
       simulateStep(5);
-      results.push({ name: '6. HNN Training + Flow Telemetry', pass: res('blaze_rod') > 0 && (subsystemTelemetry.hnn.blaze_rod || 0) > 0 });
+      results.push({ name: '6. HNN Matrix Upkeep (Clay) + Telemetry', pass: res('blaze_rod') > 0 && res('clay') < 40 && (subsystemTelemetry.hnnCons.clay || 0) > 0 });
 
       state.upgrades.ae2_autocraft_qol = true; state.upgrades.jdt_time_bottle = true;
       state.qol.timeBottleSec = 120;
@@ -961,7 +996,7 @@ window.ATM = (function () {
       state.resources.alloy_vib_atm = 20; state.resources.alloy_uno_atm = 20; state.resources.alloy_uno_vib = 20; state.resources.nether_star = 250;
       forgeAtmStar();
       const dec = JSON.parse(decodeURIComponent(escape(atob(exportBase64()))));
-      results.push({ name: '10. ATM Star + Save v14 Round-Trip', pass: res('atm_star') === 1 && dec.version === 14 });
+      results.push({ name: '10. ATM Star + Save v15 Round-Trip', pass: res('atm_star') === 1 && dec.version === 15 });
 
       awardGem('earth', 0); awardGem('earth', 0); awardGem('earth', 0);
       fuseGem('earth:0');
@@ -977,6 +1012,14 @@ window.ATM = (function () {
       state.machines.creative_vending = 1; setCreativeVendingTarget('iron');
       simulateStep(1);
       results.push({ name: '13. Creative Fluid & Vending', pass: res('water') === getCap('water') && res('iron') === getCap('iron') });
+
+      state.machines = { mek_fission: 1, cobble_gen: 1, ae2_inscriber: 9 };
+      state.upgrades.ae2_controller = false; state.upgrades.ae2_p2p = false;
+      state.systems.fission.scrammed = true;
+      state.resources.cobble = getCap('cobble');
+      simulateStep(1);
+      const noCapBn = !getTopBottlenecks(5).some(b => b.id === 'cobble_gen');
+      results.push({ name: '14. Fission SCRAM + AE2 Ch + No Cap Bn', pass: feInfo.genFE === 0 && ae2Info.usedCh === 9 && noCapBn });
     } catch (e) { results.push({ name: 'Exception', pass: false, detail: e.message }); }
     finally { state = JSON.parse(backup); if (window.ATM_UI) ATM_UI.markDirty(); }
     return results;
@@ -1012,7 +1055,7 @@ window.ATM = (function () {
     timeWarp: (sec) => runOfflineSimulation(sec, true),
     getState: () => state, getRegistry: () => registry, getRates: () => netRates,
     getTelemetry: () => machineTelemetry, getSubsystemTelemetry: () => subsystemTelemetry, getKinetic: () => kineticInfo,
-    getFE: () => feInfo, getAE2: () => ae2Info, getPNC: () => pncInfo,
+    getFE: () => feInfo, getAE2: () => ae2Info, getPNC: () => pncInfo, getHnnInfo: () => hnnInfo, HNN_UPKEEP,
     getGemBonus, socketGem, fuseGem, applyGemPreset, setCreativeVendingTarget, setPinnedGoal, getPinnedGoalStatus, getTopBottlenecks, GATEWAYS, HNN_MODELS, RAIDS, STAR_COMPONENTS, GEM_TYPES, GEM_RARITIES, GEM_SLOTS
   };
 })();
